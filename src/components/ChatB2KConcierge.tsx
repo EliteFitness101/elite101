@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bot, Globe2, MessageCircle, Mic, Send, ShieldCheck, Sparkles, Volume2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 const prompts = [
@@ -14,7 +15,18 @@ const prompts = [
   { label: "Find talent", text: "Help me find talent.", to: "/marketplace" },
 ];
 
+function anonymousChatOwner(): string {
+  const key = "elite:chatb2k:anonymous-owner";
+  let id = localStorage.getItem(key);
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem(key, id); }
+  return id;
+}
+
 export function ChatB2KConcierge() {
+  const { user } = useAuth();
+  const [anonymousOwner] = useState(() => anonymousChatOwner());
+  const storageKey = `elite:chatb2k:history:${user?.id || anonymousOwner}`;
+  const [historyReady, setHistoryReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,6 +36,28 @@ export function ChatB2KConcierge() {
   ]);
   const [answerTo, setAnswerTo] = useState("/explore");
   const navigate = useNavigate();
+
+  useEffect(() => {
+    setHistoryReady(false);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+      if (Array.isArray(saved)) {
+        const safe = saved.filter((item): item is ChatMessage =>
+          item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string"
+        ).slice(-100);
+        setMessages(safe.length ? safe : [{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
+      } else {
+        setMessages([{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
+      }
+    } catch {
+      setMessages([{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
+    }
+    setHistoryReady(true);
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (historyReady) localStorage.setItem(storageKey, JSON.stringify(messages.slice(-100)));
+  }, [historyReady, messages, storageKey]);
 
   const sendMessage = async (override?: string) => {
     const text = (override ?? message).trim();
