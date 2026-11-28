@@ -1,7 +1,8 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
-import { Sparkles } from "lucide-react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 type NavbarProps = { variant?: "default" | "elite-media"; brandTo?: string };
@@ -9,6 +10,7 @@ type NavbarProps = { variant?: "default" | "elite-media"; brandTo?: string };
 export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
   const { user, roles, signOut } = useAuth();
   const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dashboardPath = roles.includes("admin")
     ? "/dashboard/admin"
     : roles.includes("brand")
@@ -33,10 +35,12 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
     navigate(hasActiveEliteAccess ? "/dashboard/elite-media" : dashboardPath);
   };
 
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+
   return (
     <header className="sticky top-0 z-40 glass-strong border-b border-gold/20">
       <div className="container flex items-center justify-between h-16">
-        <Link to={brandTo ?? "/"} className="flex items-center gap-2 group">
+        <Link to={brandTo ?? "/"} onClick={closeMobileMenu} className="flex items-center gap-2 group">
           <div className="relative">
             <Sparkles className="h-6 w-6 text-gold" />
             <div className="absolute inset-0 blur-md bg-gold opacity-50 group-hover:opacity-80 transition" />
@@ -53,13 +57,25 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
             <Link to="/questionnaire" className="text-sm text-amber-200 hover:text-white transition">Get started</Link>
           </nav>
         ) : (
-          <nav className="hidden md:flex items-center gap-4">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4">
             <Link to="/explore" className="text-sm text-amber-200 hover:text-foreground transition">Explore Elite Media</Link>
             <Link to="/marketplace" className="text-sm text-muted-foreground hover:text-foreground transition">Marketplace</Link>
             <a href="/#how" className="text-sm text-muted-foreground hover:text-foreground transition">How it works</a>
           </nav>
         )}
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="md:hidden border-gold/30 text-gold"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="elite-mobile-navigation"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
           {user ? (
             <>
               <Button variant="ghost" size="sm" onClick={() => void openDashboard()}>
@@ -85,6 +101,35 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
           )}
         </div>
       </div>
+
+      {mobileMenuOpen && (
+        <nav id="elite-mobile-navigation" aria-label="Mobile navigation" className="md:hidden border-t border-gold/20 bg-[#0b0b0f]/95 px-4 py-4 shadow-2xl backdrop-blur-xl">
+          <div className="container flex flex-col gap-1">
+            {variant === "elite-media" ? (
+              <>
+                <Link onClick={closeMobileMenu} to="/monetization#offers" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Offers</Link>
+                <Link onClick={closeMobileMenu} to="/monetization#how-it-works" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Workflow</Link>
+                <Link onClick={closeMobileMenu} to="/monetization#faq" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">FAQs</Link>
+                <Link onClick={closeMobileMenu} to="/questionnaire" className="rounded-xl px-3 py-3 text-sm text-gold hover:bg-white/5">Get started</Link>
+              </>
+            ) : (
+              <>
+                <Link onClick={closeMobileMenu} to="/explore" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Explore Elite Media</Link>
+                <Link onClick={closeMobileMenu} to="/marketplace" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Marketplace</Link>
+                <a onClick={closeMobileMenu} href="/#how" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">How it works</a>
+              </>
+            )}
+            {user ? (
+              <button type="button" onClick={() => { closeMobileMenu(); void openDashboard(); }} className="rounded-xl px-3 py-3 text-left text-sm text-white/80 hover:bg-white/5">Dashboard</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => { closeMobileMenu(); navigate("/auth"); }} className="rounded-xl px-3 py-3 text-left text-sm text-white/80 hover:bg-white/5">Sign in</button>
+                <button type="button" onClick={() => { closeMobileMenu(); navigate(variant === "elite-media" ? "/questionnaire" : "/auth?role=model"); }} className="rounded-xl px-3 py-3 text-left text-sm font-semibold text-gold hover:bg-white/5">Get started</button>
+              </>
+            )}
+          </div>
+        </nav>
+      )}
 
       {variant !== "elite-media" && (
       <div className="border-t border-gold/10">
