@@ -77,16 +77,16 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
           {user ? (
-            <>
+            <div className="hidden sm:flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => void openDashboard()}>
                 Dashboard
               </Button>
               <Button variant="outline" size="sm" onClick={() => signOut().then(() => navigate("/"))}>
                 Sign out
               </Button>
-            </>
+            </div>
           ) : (
-            <>
+            <div className="hidden sm:flex items-center gap-2">
               <Button variant="ghost" size="sm" onClick={() => navigate("/auth")}>
                 Sign in
               </Button>
@@ -97,7 +97,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
               >
                 Get started
               </Button>
-            </>
+            </div>
           )}
         </div>
       </div>
