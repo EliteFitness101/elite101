@@ -128,6 +128,7 @@ export default function ShopCollection() {
   const [items, setItems] = useState<ResolvedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [cartSlug, setCartSlug] = useState(slug);
   const [cart, setCart] = useState<Record<string, number>>(() => {
     try { return JSON.parse(localStorage.getItem(`elite:collection-cart:${slug}`) || "{}"); } catch { return {}; }
   });
@@ -135,8 +136,14 @@ export default function ShopCollection() {
   const [attribution] = useState(() => persistentAttribution());
 
   useEffect(() => {
-    localStorage.setItem(`elite:collection-cart:${slug}`, JSON.stringify(cart));
-  }, [cart, slug]);
+    if (cartSlug === slug) return;
+    try { setCart(JSON.parse(localStorage.getItem(`elite:collection-cart:${slug}`) || "{}")); } catch { setCart({}); }
+    setCartSlug(slug);
+  }, [cartSlug, slug]);
+
+  useEffect(() => {
+    if (cartSlug === slug) localStorage.setItem(`elite:collection-cart:${slug}`, JSON.stringify(cart));
+  }, [cart, slug, cartSlug]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
