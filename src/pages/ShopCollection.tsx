@@ -131,7 +131,7 @@ export default function ShopCollection() {
   const [cart, setCart] = useState<Record<string, number>>(() => {
     try { return JSON.parse(localStorage.getItem(`elite:collection-cart:${slug}`) || "{}"); } catch { return {}; }
   });
-  const [cartId] = useState(() => persistentCartId(slug));
+  const cartId = persistentCartId(slug);
   const [attribution] = useState(() => persistentAttribution());
 
   useEffect(() => {
@@ -150,7 +150,7 @@ export default function ShopCollection() {
     setLoadError("");
     setCollection(null);
     setItems([]);
-    setCart({});
+    try { setCart(JSON.parse(localStorage.getItem(`elite:collection-cart:${slug}`) || "{}")); } catch { setCart({}); }
     void (async () => {
       try {
         const result = await catalogGet<{ data?: CollectionPage[] }>(`collections?slug=${encodeURIComponent(slug)}`);
