@@ -205,7 +205,6 @@ export default function ShopCollection() {
           address: requiresAddress ? address.trim() : "",
           funnel_origin: "elite101_hybrid_collection",
           campaign: slug,
-          utm_source: "elite101",
           utm_medium: attribution.utm_medium || "hybrid_collection",
           cart_id: cartId,
           anonymous_id: attribution.anonymous_id,
