@@ -77,6 +77,37 @@ async function catalogGet<T>(path: string): Promise<T> {
   return body as T;
 }
 
+type EliteAttribution = { anonymous_id: string; session_id: string; rsid: string; utm_source: string | null; utm_medium: string | null; utm_campaign: string | null; utm_term: string | null; utm_content: string | null; ref: string | null; ttclid: string | null };
+
+function persistentAttribution(): EliteAttribution {
+  const key = "elite:attribution:v1";
+  let saved: Partial<EliteAttribution> = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch { saved = {}; }
+  const params = new URLSearchParams(window.location.search);
+  const id = () => crypto.randomUUID();
+  const value: EliteAttribution = {
+    anonymous_id: saved.anonymous_id || id(),
+    session_id: saved.session_id || id(),
+    rsid: saved.rsid || `RSID-${id().replaceAll("-", "").slice(0, 12).toUpperCase()}`,
+    utm_source: params.get("utm_source") || saved.utm_source || null,
+    utm_medium: params.get("utm_medium") || saved.utm_medium || null,
+    utm_campaign: params.get("utm_campaign") || saved.utm_campaign || null,
+    utm_term: params.get("utm_term") || saved.utm_term || null,
+    utm_content: params.get("utm_content") || saved.utm_content || null,
+    ref: params.get("ref") || saved.ref || null,
+    ttclid: params.get("ttclid") || saved.ttclid || null,
+  };
+  localStorage.setItem(key, JSON.stringify(value));
+  return value;
+}
+
+function persistentCartId(slug: string): string {
+  const key = `elite:collection-cart-id:${slug}`;
+  let id = localStorage.getItem(key);
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem(key, id); }
+  return id;
+}
+
 const formatNgn = (value: number) => new Intl.NumberFormat("en-NG", {
   style: "currency", currency: "NGN", maximumFractionDigits: 0,
 }).format(value);
@@ -97,7 +128,15 @@ export default function ShopCollection() {
   const [items, setItems] = useState<ResolvedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(`elite:collection-cart:${slug}`) || "{}"); } catch { return {}; }
+  });
+  const [cartId] = useState(() => persistentCartId(slug));
+  const [attribution] = useState(() => persistentAttribution());
+
+  useEffect(() => {
+    localStorage.setItem(`elite:collection-cart:${slug}`, JSON.stringify(cart));
+  }, [cart, slug]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -167,7 +206,18 @@ export default function ShopCollection() {
           funnel_origin: "elite101_hybrid_collection",
           campaign: slug,
           utm_source: "elite101",
-          utm_medium: "hybrid_collection",
+          utm_medium: attribution.utm_medium || "hybrid_collection",
+          cart_id: cartId,
+          anonymous_id: attribution.anonymous_id,
+          session_id: attribution.session_id,
+          rsid: attribution.rsid,
+          ref: attribution.ref,
+          ttclid: attribution.ttclid,
+          utm_source: attribution.utm_source || "elite101",
+          utm_campaign: attribution.utm_campaign || slug,
+          utm_term: attribution.utm_term,
+          utm_content: attribution.utm_content,
+          attribution: { ...attribution, funnel_origin: "elite101_hybrid_collection", campaign: slug },
         },
       });
       if (error || !data?.authorization_url) {
