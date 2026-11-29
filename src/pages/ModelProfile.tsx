@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { getPublicModelPhotoUrls } from "@/lib/publicModelPhotoUrls";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, MapPin, Instagram } from "lucide-react";
@@ -12,25 +13,30 @@ const ModelProfile = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
     (async () => {
-      if (!id) return;
-      const { data } = await (supabase as any).from("models_public").select("*").eq("id", id).maybeSingle();
-      setModel(data);
-      if (data) {
-        const { data: ph } = await supabase
-          .from("model_photos").select("storage_path, position").eq("model_id", id).order("position", { ascending: true });
-        if (ph?.length) {
-          const urls = await Promise.all(
-            ph.map(async (p: any) => {
-              const { data: s } = await supabase.storage.from("model-photos").createSignedUrl(p.storage_path, 3600);
-              return s?.signedUrl ?? "";
-            })
-          );
-          setPhotos(urls.filter(Boolean));
+      if (!id) { setLoading(false); return; }
+      try {
+        const { data, error } = await (supabase as any).from("models_public").select("*").eq("id", id).maybeSingle();
+        if (error) throw error;
+        if (!active) return;
+        setModel(data);
+        if (data) {
+          const { data: photoRows, error: photoError } = await supabase
+            .from("model_photos").select("storage_path, position").eq("model_id", id).order("position", { ascending: true });
+          if (photoError) throw photoError;
+          const urls = await getPublicModelPhotoUrls((photoRows ?? []).map((photo) => photo.storage_path));
+          if (!active) return;
+          setPhotos((photoRows ?? []).map((photo) => urls.get(photo.storage_path) ?? "").filter(Boolean));
         }
+      } catch (error) {
+        console.error("Unable to load approved model profile:", error);
+        if (active) setPhotos([]);
+      } finally {
+        if (active) setLoading(false);
       }
-      setLoading(false);
     })();
+    return () => { active = false; };
   }, [id]);
 
   if (loading) return <div className="min-h-screen"><Navbar /><div className="container py-20 flex justify-center"><Loader2 className="h-8 w-8 animate-spin text-gold" /></div></div>;
@@ -44,9 +50,10 @@ const ModelProfile = () => {
           {photos[0] && <img src={photos[0]} alt={model.full_name} className="w-full rounded-3xl object-cover aspect-[4/5]" />}
           {photos.length > 1 && (
             <div className="grid grid-cols-3 gap-2">
-              {photos.slice(1).map((u, i) => <img key={i} src={u} className="aspect-square object-cover rounded-xl" alt="" />)}
+              {photos.slice(1).map((url, index) => <img key={index} src={url} className="aspect-square object-cover rounded-xl" alt="" />)}
             </div>
           )}
+          {!photos.length && <div className="rounded-2xl bg-muted p-8 text-center text-sm text-muted-foreground">Portfolio images are temporarily unavailable.</div>}
         </div>
         <div className="space-y-4">
           <div>
