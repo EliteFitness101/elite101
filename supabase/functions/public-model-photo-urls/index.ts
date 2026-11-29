@@ -5,8 +5,10 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 
+// The endpoint returns only short-lived URLs for already-approved public portfolio
+// images, so it is safe for anonymous marketplace and preview-origin requests.
 const cors = {
-  "Access-Control-Allow-Origin": "https://elite.resofit.fit",
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
