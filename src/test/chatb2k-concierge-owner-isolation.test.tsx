@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChatB2KConcierge } from "@/components/ChatB2KConcierge";
 
 const mocks = vi.hoisted(() => ({
-  user: { id: "account-a" } as { id: string },
+  user: { id: "account-a" } as { id: string } | null,
 }));
 
 vi.mock("@/contexts/AuthContext", () => ({
@@ -54,6 +54,15 @@ describe("ChatB2K Concierge owner-scoped history", () => {
       expect(accountBHistory).not.toContain("PRIVATE ACCOUNT A");
       expect(accountBHistory).not.toContain("Private account A reply");
     });
+
+    // Sign-out switches to an anonymous owner key; signing back in restores only A's key.
+    mocks.user = null;
+    view.rerender(<ChatB2KConcierge />);
+    expect(screen.queryByText("PRIVATE ACCOUNT A MESSAGE")).not.toBeInTheDocument();
+
+    mocks.user = { id: "account-a" };
+    view.rerender(<ChatB2KConcierge />);
+    expect(await screen.findByText("PRIVATE ACCOUNT A MESSAGE")).toBeInTheDocument();
   });
 
   it("restores the same owner's history after remount", async () => {
