@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChatB2KConcierge } from "@/components/ChatB2KConcierge";
 
@@ -19,7 +20,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 vi.mock("framer-motion", () => ({
-  AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+  AnimatePresence: ({ children }: { children: ReactNode }) => children,
   motion: { section: "section" },
 }));
 
