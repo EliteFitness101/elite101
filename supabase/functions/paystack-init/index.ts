@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { persistedAttributionIdentity } from "./attribution.ts";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!; const SERVICE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!; const PAYSTACK_SECRET_KEY=Deno.env.get("PAYSTACK_SECRET_KEY")!;
 if(!PAYSTACK_SECRET_KEY||!PAYSTACK_SECRET_KEY.startsWith("sk_live_"))throw new Error("Production Paystack live secret is required");
 const admin=createClient(SUPABASE_URL,SERVICE_KEY,{auth:{persistSession:false}});
@@ -55,6 +56,7 @@ if(!email||!name||!phone)return json(400,{error:"missing_checkout_fields"}); if(
  const field=(key:string,max=128)=>String(body?.[key]??nested?.[key]??"").trim().slice(0,max)||null;
  const anonymousId=field("anonymous_id",128);
  const attribution={rsid:field("rsid")||rsid,anonymous_id:anonymousId,ref:field("ref"),ttclid:field("ttclid",255),utm_source:field("utm_source"),utm_medium:field("utm_medium"),utm_campaign:field("utm_campaign"),utm_term:field("utm_term"),utm_content:field("utm_content"),funnel_origin:field("funnel_origin")||"resofit_shop",session_id:field("session_id"),campaign:field("campaign")};
+  const attributionIdentity=persistedAttributionIdentity(attribution);
  const primary=lineItems[0];const checkoutMetadata={sku:primary.sku,variant_sku:primary.sku,product_name:primary.title,line_items:lineItems,customer_name:name,phone,delivery_address:requiresAddress?address:null,checkout_channel:"paystack_direct",auth_user_id:authUserId,cart_id:cartId,commercial_offer_id:commercial?.offer_id??null,canonical_price_ngn:commercial?.canonical_price_ngn??Number(bySku.get(primary.sku)?.variant_price),eligible_cost_base_ngn:commercial?.eligible_cost_base_ngn??null,final_selling_price_ngn:commercial?.final_selling_price_ngn??amountNgn,gross_margin_ngn:commercial?.gross_margin_ngn??null,commission_basis:commercial?.commission_basis??null,commission_rate_bps:commercial?.commission_rate_bps??null,referral_commission_ngn:commercial?.commission_ngn??null,commercial_rule_version:commercial?.rule_version??null,...attribution,custom_fields:[{display_name:"SKU",variable_name:"variant_sku",value:primary.sku},{display_name:"Phone",variable_name:"phone",value:phone},{display_name:"Delivery",variable_name:"delivery_address",value:requiresAddress?address:"digital"},{display_name:"RSID",variable_name:"rsid",value:rsid}]};
  const {error:subscriberErr}=await admin.from("resoflex_subscribers").upsert({rsid,reference,email,full_name:name,phone,product_id:primary.sku,product_name:lineItems.length===1?primary.title:`${primary.title} + ${lineItems.length-1} more`,amount_paid:amountNgn,currency:"NGN",payment_status:"pending",metadata:checkoutMetadata,updated_at:new Date().toISOString()},{onConflict:"reference"});if(subscriberErr)return json(500,{error:"checkout_order_persistence_failed"});
  const {error:paymentPendingErr}=await admin.from("payments").upsert({
@@ -72,26 +74,28 @@ if(!email||!name||!phone)return json(400,{error:"missing_checkout_fields"}); if(
    commercial_rule_version:commercial?.rule_version??null
  },{onConflict:"paystack_ref"});
  if(paymentPendingErr)return json(500,{error:"payment_ledger_persistence_failed"});
-// Additive campaign/conversion attribution: preserve existing checkout/payment authority.
-await admin.from("conversion_events").insert({
+// Additive campaign/conversion attribution: preserve checkout identity and expose write failures.
+const {error:conversionAttributionError}=await admin.from("conversion_events").insert({
   event_name:"checkout_started",
   session_id:attribution.session_id,
-  anonymous_id:null,
+  anonymous_id:attributionIdentity.anonymous_id,
   user_id:authUserId,
   recommendation_id:null,
   product_id:primary.sku,
   checkout_id:reference,
   order_id:null,
   value_ngn:amountNgn,
-  metadata:{rsid,utm:attribution,commercial_offer_id:commercial?.offer_id??null,funnel_origin:attribution.funnel_origin},
+  metadata:{rsid:attributionIdentity.rsid,utm:attribution,commercial_offer_id:commercial?.offer_id??null,funnel_origin:attribution.funnel_origin},
   occurred_at:new Date().toISOString()
 });
-await admin.from("campaign_attribution").insert({
+if(conversionAttributionError)console.error("checkout conversion attribution persistence failed",{reference,code:conversionAttributionError.code});
+const {error:campaignAttributionError}=await admin.from("campaign_attribution").insert({
   campaign_id:attribution.utm_campaign??attribution.campaign??null,
   platform:attribution.utm_source??null,
   ad_id:null,
   session_id:attribution.session_id,
-  anonymous_id:null,
+  anonymous_id:attributionIdentity.anonymous_id,
+  rsid:attributionIdentity.rsid,
   utm_source:attribution.utm_source,
   utm_campaign:attribution.utm_campaign,
   utm_content:attribution.utm_content,
@@ -101,7 +105,8 @@ await admin.from("campaign_attribution").insert({
   order_id:null,
   revenue_ngn:null,
   contribution_margin_ngn:null
-});
+}); 
+if(campaignAttributionError)console.error("checkout campaign attribution persistence failed",{reference,code:campaignAttributionError.code});
 if(cartId){
   const now=new Date().toISOString();
   const {error:cartSessionError}=await admin.from("resofit_cart_sessions").upsert({
