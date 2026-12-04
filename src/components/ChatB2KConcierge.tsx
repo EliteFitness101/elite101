@@ -6,6 +6,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
+const WELCOME_MESSAGE: ChatMessage = {
+  role: "assistant",
+  content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward.",
+};
 const prompts = [
   { label: "Explore services", text: "Help me explore Elite Media services and choose the right starting point.", to: "/explore" },
   { label: "Start onboarding", text: "Guide me through onboarding.", to: "/explore#start" },
@@ -26,18 +30,14 @@ export function ChatB2KConcierge() {
   const { user } = useAuth();
   const [anonymousOwner] = useState(() => anonymousChatOwner());
   const storageKey = `elite:chatb2k:history:${user?.id || anonymousOwner}`;
-  const welcomeMessage: ChatMessage = {
-    role: "assistant",
-    content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward.",
-  };
   // Messages are tagged with the owner key that finished hydration. During an
   // account transition, the previous owner's messages are never rendered or saved.
   const [historyState, setHistoryState] = useState<{ ownerKey: string | null; messages: ChatMessage[] }>({
     ownerKey: null,
-    messages: [welcomeMessage],
+    messages: [WELCOME_MESSAGE],
   });
   const historyReady = historyState.ownerKey === storageKey;
-  const messages = historyReady ? historyState.messages : [welcomeMessage];
+  const messages = historyReady ? historyState.messages : [WELCOME_MESSAGE];
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export function ChatB2KConcierge() {
 
   useEffect(() => {
     let active = true;
-    let restored: ChatMessage[] = [welcomeMessage];
+    let restored: ChatMessage[] = [WELCOME_MESSAGE];
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
       if (Array.isArray(saved)) {
