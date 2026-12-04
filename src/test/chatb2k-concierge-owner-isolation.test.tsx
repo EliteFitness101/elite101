@@ -25,7 +25,8 @@ vi.mock("framer-motion", () => ({
 }));
 
 vi.mock("lucide-react", () => new Proxy({}, {
-  get: () => () => null,
+  // Do not expose a synthetic `then` property: the mock factory must not look thenable.
+  get: (_target, property) => property === "then" ? undefined : () => null,
 }));
 
 const historyKey = (owner: string) => `elite:chatb2k:history:${owner}`;
