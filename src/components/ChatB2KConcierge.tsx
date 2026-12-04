@@ -26,44 +26,57 @@ export function ChatB2KConcierge() {
   const { user } = useAuth();
   const [anonymousOwner] = useState(() => anonymousChatOwner());
   const storageKey = `elite:chatb2k:history:${user?.id || anonymousOwner}`;
-  const [historyReady, setHistoryReady] = useState(false);
+  const welcomeMessage: ChatMessage = {
+    role: "assistant",
+    content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward.",
+  };
+  // Messages are tagged with the owner key that finished hydration. During an
+  // account transition, the previous owner's messages are never rendered or saved.
+  const [historyState, setHistoryState] = useState<{ ownerKey: string | null; messages: ChatMessage[] }>({
+    ownerKey: null,
+    messages: [welcomeMessage],
+  });
+  const historyReady = historyState.ownerKey === storageKey;
+  const messages = historyReady ? historyState.messages : [welcomeMessage];
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [persona, setPersona] = useState<"coach-b2k" | "mavia">("coach-b2k");
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." },
-  ]);
   const [answerTo, setAnswerTo] = useState("/explore");
   const navigate = useNavigate();
 
   useEffect(() => {
-    setHistoryReady(false);
+    let active = true;
+    let restored: ChatMessage[] = [welcomeMessage];
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
       if (Array.isArray(saved)) {
         const safe = saved.filter((item): item is ChatMessage =>
           item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string"
         ).slice(-100);
-        setMessages(safe.length ? safe : [{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
-      } else {
-        setMessages([{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
+        if (safe.length) restored = safe;
       }
     } catch {
-      setMessages([{ role: "assistant", content: "Welcome. I’m ChatB2K Omni. Tell me your goal and I’ll help you choose a clear next step. I’ll be compassionate with your circumstances and firm about what moves you forward." }]);
+      // Invalid local history is ignored; the account receives a clean welcome state.
     }
-    setHistoryReady(true);
+    if (active) setHistoryState({ ownerKey: storageKey, messages: restored });
+    return () => { active = false; };
   }, [storageKey]);
 
   useEffect(() => {
-    if (historyReady) localStorage.setItem(storageKey, JSON.stringify(messages.slice(-100)));
-  }, [historyReady, messages, storageKey]);
+    // Never write until the messages in memory belong to this exact account key.
+    if (!historyReady || historyState.ownerKey !== storageKey) return;
+    localStorage.setItem(storageKey, JSON.stringify(historyState.messages.slice(-100)));
+  }, [historyReady, historyState, storageKey]);
 
   const sendMessage = async (override?: string) => {
     const text = (override ?? message).trim();
-    if (!text || busy) return;
+    if (!text || busy || !historyReady) return;
+    const ownerKey = storageKey;
     const history = messages.slice(-8);
-    setMessages((old) => [...old, { role: "user", content: text }]);
+    setHistoryState((current) => current.ownerKey === ownerKey
+      ? { ...current, messages: [...current.messages, { role: "user", content: text }] }
+      : current);
     setMessage("");
     setBusy(true);
     try {
@@ -72,9 +85,13 @@ export function ChatB2KConcierge() {
       });
       if (error) throw error;
       if (!data?.ok || typeof data.reply !== "string") throw new Error(data?.error || "Live assistant did not return a reply.");
-      setMessages((old) => [...old, { role: "assistant", content: data.reply }]);
+      setHistoryState((current) => current.ownerKey === ownerKey
+        ? { ...current, messages: [...current.messages, { role: "assistant", content: data.reply }] }
+        : current);
     } catch {
-      setMessages((old) => [...old, { role: "assistant", content: "ChatB2K is temporarily unavailable. Your message has not been actioned. Please try again shortly, or use one of the guided options below." }]);
+      setHistoryState((current) => current.ownerKey === ownerKey
+        ? { ...current, messages: [...current.messages, { role: "assistant", content: "ChatB2K is temporarily unavailable. Your message has not been actioned. Please try again shortly, or use one of the guided options below." }] }
+        : current);
     } finally {
       setBusy(false);
     }
@@ -113,7 +130,7 @@ export function ChatB2KConcierge() {
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
               {messages.map((item, index) => <div key={index} className={`max-w-[95%] whitespace-pre-wrap rounded-2xl p-3 text-sm leading-6 ${item.role === "user" ? "ml-auto rounded-tr-sm border border-amber-100/15 bg-amber-100/10 text-white" : "rounded-tl-sm border border-white/10 bg-white/[0.055] text-white/85"}`}>{item.content}</div>)}
               {busy && <div className="flex items-center gap-2 rounded-2xl border border-amber-200/15 bg-amber-200/[0.06] p-3 text-xs text-amber-100"><span className="h-2 w-2 animate-pulse rounded-full bg-amber-200" /> ChatB2K is thinking…</div>}
-              <div className="flex flex-wrap gap-2">{prompts.map((item) => <button key={item.label} onClick={() => { setAnswerTo(item.to); void sendMessage(item.text); }} disabled={busy} className="rounded-full border border-white/15 bg-white/[0.035] px-3 py-2 text-xs text-white/75 transition hover:border-amber-200/50 hover:bg-amber-200/10 disabled:opacity-40">{item.label}</button>)}</div>
+              <div className="flex flex-wrap gap-2">{prompts.map((item) => <button key={item.label} onClick={() => { setAnswerTo(item.to); void sendMessage(item.text); }} disabled={busy || !historyReady} className="rounded-full border border-white/15 bg-white/[0.035] px-3 py-2 text-xs text-white/75 transition hover:border-amber-200/50 hover:bg-amber-200/10 disabled:opacity-40">{item.label}</button>)}</div>
             </div>
             <div className="flex items-center justify-between border-t border-white/10 px-4 py-2">
               <span className="flex items-center gap-1.5 text-[10px] text-white/45"><Globe2 className="h-3 w-3" /> Reply language adapts to your message</span>
@@ -122,7 +139,7 @@ export function ChatB2KConcierge() {
             <form onSubmit={(event) => { event.preventDefault(); void sendMessage(); }} className="flex items-center gap-2 border-t border-white/10 p-3">
               <label className="sr-only" htmlFor="chatb2k-question">Ask ChatB2K</label>
               <input id="chatb2k-question" value={message} onChange={(event) => setMessage(event.target.value)} placeholder={persona === "mavia" ? "How may I help you today?" : "Tell me the goal. Let's move."} className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white outline-none placeholder:text-white/35 focus:border-amber-200/50" />
-              <button type="submit" disabled={busy || !message.trim()} aria-label="Send question" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-amber-200 text-black transition hover:bg-amber-100 disabled:opacity-40"><Send className="h-4 w-4" /></button>
+              <button type="submit" disabled={busy || !historyReady || !message.trim()} aria-label="Send question" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-amber-200 text-black transition hover:bg-amber-100 disabled:opacity-40"><Send className="h-4 w-4" /></button>
             </form>
             <p className="px-4 pb-3 text-[10px] leading-4 text-white/35"><ShieldCheck className="mr-1 inline h-3 w-3" />Live AI replies. No payment or account action is confirmed here unless its secure flow verifies it.</p>
           </motion.section>
