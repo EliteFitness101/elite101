@@ -40,13 +40,15 @@ export function ChatB2KConcierge() {
   const messages = historyReady ? historyState.messages : [WELCOME_MESSAGE];
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyOwner, setBusyOwner] = useState<string | null>(null);
+  const busy = busyOwner === storageKey;
   const [persona, setPersona] = useState<"coach-b2k" | "mavia">("coach-b2k");
   const [answerTo, setAnswerTo] = useState("/explore");
   const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
+    setMessage("");
     let restored: ChatMessage[] = [WELCOME_MESSAGE];
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
@@ -78,7 +80,7 @@ export function ChatB2KConcierge() {
       ? { ...current, messages: [...current.messages, { role: "user", content: text }] }
       : current);
     setMessage("");
-    setBusy(true);
+    setBusyOwner(ownerKey);
     try {
       const { data, error } = await supabase.functions.invoke("chatb2k-live-assistant", {
         body: { message: text, persona: persona === "mavia" ? "mavia" : "coach-b2k", history },
@@ -93,7 +95,7 @@ export function ChatB2KConcierge() {
         ? { ...current, messages: [...current.messages, { role: "assistant", content: "ChatB2K is temporarily unavailable. Your message has not been actioned. Please try again shortly, or use one of the guided options below." }] }
         : current);
     } finally {
-      setBusy(false);
+      setBusyOwner((current) => current === ownerKey ? null : current);
     }
   };
 
