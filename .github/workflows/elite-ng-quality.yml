@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "fix/elite-ng-questionnaire-production", "fix/elite-ng-cart-attribution-persistence-20261204"]
+    branches: [main, "fix/elite-ng-questionnaire-production", "fix/elite-ng-cart-attribution-persistence-20261204", "fix/elite-ng-chatb2k-owner-isolation-rebased-20261205"]
 
 permissions:
   contents: write
@@ -40,7 +40,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Lint changed production paths
-        run: npx eslint supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts
+        run: npx eslint src/components/ChatB2KConcierge.tsx src/test/chatb2k-concierge-owner-isolation.test.tsx supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts
       - name: Unit tests
         run: npm run test
       - name: Production build
