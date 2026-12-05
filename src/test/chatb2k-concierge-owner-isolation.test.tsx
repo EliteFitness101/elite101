@@ -65,6 +65,19 @@ describe("ChatB2K Concierge owner-scoped history", () => {
     expect(await screen.findByText("PRIVATE ACCOUNT A MESSAGE")).toBeInTheDocument();
   });
 
+  it("clears an unsent draft when the account changes", async () => {
+    const view = render(<ChatB2KConcierge />);
+    fireEvent.click(screen.getByRole("button", { name: "Open ChatB2K Omni" }));
+    const input = screen.getByLabelText("Ask ChatB2K");
+    fireEvent.change(input, { target: { value: "PRIVATE UNSENT ACCOUNT A DRAFT" } });
+    expect(input).toHaveValue("PRIVATE UNSENT ACCOUNT A DRAFT");
+
+    mocks.user = { id: "account-b" };
+    view.rerender(<ChatB2KConcierge />);
+
+    await waitFor(() => expect(screen.getByLabelText("Ask ChatB2K")).toHaveValue(""));
+  });
+
   it("restores the same owner's history after remount", async () => {
     localStorage.setItem(historyKey("account-a"), JSON.stringify([
       { role: "user", content: "ACCOUNT A RECOVERY SENTINEL" },
