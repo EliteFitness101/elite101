@@ -113,16 +113,24 @@ const ModelOnboarding = () => {
         }
         if (data?.payload) {
           const p = data.payload;
-          let restoredPhotos: { name: string; storage_path: string; preview_url: string }[] = [];
-          if (Array.isArray(p.photoPaths)) {
-            restoredPhotos = await Promise.all(p.photoPaths.map(async (storage_path: string) => {
+          // Restore the application independently from photo previews. A single
+          // expired/missing signed URL must never discard the applicant's form.
+          const photoPaths = Array.isArray(p.photoPaths)
+            ? p.photoPaths.filter((path: unknown): path is string => typeof path === "string" && path.length > 0)
+            : [];
+          const restoredPhotos = await Promise.all(photoPaths.map(async (storage_path: string) => {
+            try {
               const { data: signed, error: signedUrlError } = await supabase.storage.from("model-photos").createSignedUrl(storage_path, 3600);
               if (signedUrlError || !signed?.signedUrl) {
-                throw signedUrlError || new Error("A saved portfolio photo could not be restored.");
+                console.warn("Portfolio preview unavailable; retaining saved photo path:", storage_path, signedUrlError);
+                return { name: storage_path.split("/").pop() || "Portfolio photo", storage_path, preview_url: "" };
               }
               return { name: storage_path.split("/").pop() || "Portfolio photo", storage_path, preview_url: signed.signedUrl };
-            }));
-          }
+            } catch (photoRestoreError) {
+              console.warn("Portfolio preview restore failed; retaining saved photo path:", storage_path, photoRestoreError);
+              return { name: storage_path.split("/").pop() || "Portfolio photo", storage_path, preview_url: "" };
+            }
+          }));
           // The account may have changed while signed URLs were being fetched.
           // Do not hydrate the new account with the previous owner's draft.
           if (!active) return;
@@ -194,6 +202,22 @@ const ModelOnboarding = () => {
 
   const update = (k: string, v: string | number) => setForm((f) => ({ ...f, [k]: v }));
 
+  const retryPhotoPreview = async (storage_path: string) => {
+    const ownerId = user?.id;
+    if (!ownerId || activeUserIdRef.current !== ownerId) return;
+    try {
+      const { data: signed, error } = await supabase.storage.from("model-photos").createSignedUrl(storage_path, 3600);
+      if (error || !signed?.signedUrl) throw error || new Error("Could not create a preview for this saved photo.");
+      if (activeUserIdRef.current !== ownerId) return;
+      setPhotos((current) => current.map((photo) =>
+        photo.storage_path === storage_path ? { ...photo, preview_url: signed.signedUrl } : photo
+      ));
+    } catch (previewError) {
+      console.error("Portfolio preview retry failed:", previewError);
+      toast.error("Photo is still saved, but its preview is unavailable. Retry again later.");
+    }
+  };
+
   const addPhotos = async (files: FileList | null) => {
     if (!files || !user) return;
     const list = Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, 8 - photos.length);
@@ -255,8 +279,17 @@ const ModelOnboarding = () => {
         const insertPayload: any = { user_id: user.id, ...parsed.data, tiktok: parsed.data.tiktok || null };
         const { data: createdModel, error: modelErr } = await supabase
           .from("models").insert(insertPayload).select("id").single();
-        if (modelErr) throw modelErr;
-        modelId = createdModel.id;
+        if (modelErr) {
+          // Two submit attempts can race after both observed no profile. The
+          // unique user_id constraint is authoritative; recover the winner.
+          if (modelErr.code !== "23505") throw modelErr;
+          const { data: racedModel, error: racedLookupError } = await supabase
+            .from("models").select("id").eq("user_id", user.id).maybeSingle();
+          if (racedLookupError || !racedModel) throw modelErr;
+          modelId = racedModel.id;
+        } else {
+          modelId = createdModel.id;
+        }
       }
 
       // Photos are durable private objects; link idempotently so a retry cannot
@@ -320,7 +353,14 @@ const ModelOnboarding = () => {
         console.error("ChatB2K profile enrichment unavailable:", intelligenceFailure);
         toast.warning("Your model profile is saved. ChatB2K enrichment will retry when its service is available.");
       }
-      await (supabase as any).from("model_onboarding_drafts").delete().eq("user_id", user.id);
+      const { error: draftDeleteError } = await (supabase as any)
+        .from("model_onboarding_drafts").delete().eq("user_id", user.id);
+      if (draftDeleteError) {
+        // Profile and photos are already committed. Keep the draft recoverable
+        // rather than silently claiming cleanup succeeded.
+        console.error("Model submitted but onboarding draft cleanup failed:", draftDeleteError);
+        toast.warning("Your profile is submitted. A saved draft remains and will be reconciled; contact support if it reappears.");
+      }
       navigate("/dashboard/model");
     } catch (e: any) {
       toast.error(e.message || "Something went wrong");
@@ -450,7 +490,14 @@ const ModelOnboarding = () => {
                 <div className="grid grid-cols-4 gap-2">
                   {photos.map((p, i) => (
                     <div key={i} className="relative aspect-square rounded-lg overflow-hidden glass">
-                      <img src={p.preview_url} alt={p.name} className="h-full w-full object-cover" />
+                      {p.preview_url ? (
+                        <img src={p.preview_url} alt={p.name} className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="h-full w-full flex flex-col items-center justify-center gap-1 p-2 text-center text-xs">
+                          <span>Photo saved</span>
+                          <button type="button" onClick={() => retryPhotoPreview(p.storage_path)} className="underline text-gold">Retry preview</button>
+                        </div>
+                      )}
                       <button
                         onClick={async () => { await supabase.storage.from("model-photos").remove([p.storage_path]); setPhotos((arr) => arr.filter((_, idx) => idx !== i)); }}
                         className="absolute top-1 right-1 bg-background/80 rounded-full p-1"
