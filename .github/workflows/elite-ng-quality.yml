@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "fix/elite-ng-questionnaire-production", "fix/elite-ng-cart-attribution-persistence-20261204", "fix/elite-ng-chatb2k-owner-isolation-rebased-20261205"]
+    branches: [main, "fix/agency-recurring-checkout-2026-12-07", "fix/elite-ng-questionnaire-production", "fix/elite-ng-cart-attribution-persistence-20261204", "fix/elite-ng-chatb2k-owner-isolation-rebased-20261205"]
 
 permissions:
   contents: write
