@@ -201,20 +201,20 @@ function PricingPage() {
         <div id="trial" className="elite-glass mb-8 scroll-mt-24 overflow-hidden rounded-[1.8rem] border border-[#e9c979]/30 p-6 sm:p-8 md:p-10">
           <div className="grid gap-7 lg:grid-cols-[1.15fr_.85fr] lg:items-center">
             <div>
-              <span className="elite-pill mb-4"><Sparkles className="h-3 w-3" /> FREE 7-DAY PILOT</span>
-              <h3 className="text-3xl font-semibold tracking-tight sm:text-4xl">Try Elite Media before you subscribe.</h3>
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-white/60">Start with a focused one-week pilot. See how your approved BIGO highlights can become a more consistent content workflow—then decide whether a paid plan is worth continuing.</p>
-              <p className="mt-4 text-sm font-medium text-[#f4d58b]">Free for 7 days · No card, authorization, charge or automatic paid subscription</p>
+              <span className="elite-pill mb-4"><Sparkles className="h-3 w-3" /> 7-DAY PLAN TRIAL</span>
+              <h3 className="text-3xl font-semibold tracking-tight sm:text-4xl">Start with seven days on the plan you choose.</h3>
+              <p className="mt-4 max-w-2xl text-sm leading-7 text-white/60">Choose a monthly plan and begin with a seven-day trial. Your recurring price, billing date and cancellation route are shown before you authorize checkout.</p>
+              <p className="mt-4 text-sm font-medium text-[#f4d58b]">7 days included · refundable card verification · monthly billing begins after the trial</p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
-              <p className="elite-kicker mb-4">YOUR PILOT INCLUDES</p>
+              <p className="elite-kicker mb-4">YOUR FIRST SEVEN DAYS</p>
               <ul className="space-y-3 text-sm text-white/70">
                 {["Review of your creator goals and approved source media", "One sample vertical highlight clip, subject to media suitability", "Three caption/post drafts with platform-specific hooks", "A simple 7-day content plan", "Review of supported publishing options for your connected accounts"].map((item) => <li key={item} className="flex gap-3"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#e9c979]" />{item}</li>)}
               </ul>
               <Button asChild className="elite-cta mt-6 h-12 w-full rounded-full font-semibold">
-                <Link to="/auth?role=model&intent=elite-media-free-trial">Request my free trial <ArrowRight className="ml-2 h-4 w-4" /></Link>
+                <Link to="/checkout?offer=creator-starter">Start 7-day trial with Starter <ArrowRight className="ml-2 h-4 w-4" /></Link>
               </Button>
-              <p className="mt-3 text-center text-[11px] leading-5 text-white/40">Pilot access is approval-based. No payment method or card verification is required. When the seven days end, the pilot expires without creating a subscription or billing the customer. Continuing requires a separate, affirmative paid-plan selection and checkout. Publishing is automated only where an integration is connected and verified.</p>
+              <p className="mt-3 text-center text-[11px] leading-5 text-white/40">A monthly plan is required. A refundable $1-equivalent NGN card verification is processed through Paystack; the seven-day trial starts after refund confirmation. The selected monthly subscription is scheduled to begin after seven days unless you cancel or deactivate beforehand. Publishing is automated only where an integration is connected and verified.</p>
             </div>
           </div>
         </div>
