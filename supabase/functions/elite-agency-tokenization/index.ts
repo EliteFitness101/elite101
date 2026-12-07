@@ -58,7 +58,12 @@ Deno.serve(async (req: Request) => {
         .select("checkout_reference,refund_status,subscription_status,first_charge_at")
         .eq("verification_transaction_reference", reference).maybeSingle();
       if (authorizationError) throw authorizationError;
-      if (!authorization) return json(200, { ok: true, status: "pending", refund_status: null }, origin);
+      if (!authorization) {
+        const { data: payment, error: paymentError } = await admin.from("payments")
+          .select("status").eq("paystack_ref", reference).maybeSingle();
+        if (paymentError) throw paymentError;
+        return json(200, { ok: true, status: payment?.status === "failed" ? "authorization_failed" : "pending", refund_status: null }, origin);
+      }
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
         .select("status,offer_name,amount_ngn,billing_interval,auth_user_id").eq("reference", authorization.checkout_reference).maybeSingle();
       if (checkoutError) throw checkoutError;
