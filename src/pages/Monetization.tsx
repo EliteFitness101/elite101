@@ -142,7 +142,7 @@ function OfferCard({ offer, ngnEstimate, fxUpdatedAt, mediaAssets }: { offer: Of
         {offer.features.map((feature) => <li key={feature} className="flex gap-3 text-sm leading-5 text-white/70"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#e7c36f]" />{feature}</li>)}
       </ul>
       <OfferButton offer={offer} />
-      <p className="mt-3 text-center text-[11px] leading-4 text-white/40">{"Monthly recurring plan · secure Paystack checkout. Scope and availability are confirmed before delivery."}</p>
+      <p className="mt-3 text-center text-[11px] leading-4 text-white/40">{offer.slug.startsWith("agency-") ? "Agency subscriptions are not charged until secure card verification is completed." : "Monthly recurring plan · secure Paystack checkout. Scope and availability are confirmed before delivery."}</p>
       <Link to={`/offers/${offer.slug}`} className="mt-4 inline-flex items-center justify-center gap-1 text-xs text-[#f4d58b]/80 hover:text-[#f4d58b]">View full details <ArrowRight className="h-3 w-3" /></Link>
     </article>
   );
@@ -195,7 +195,7 @@ function PricingPage() {
       <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 0.5 }} id="offers" className="relative z-10 mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 md:py-20">
         <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div><p className="elite-kicker mb-3">CHOOSE YOUR NEXT MOVE</p><h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">Choose your next step: <span className="elite-gold-text">trial or plan.</span></h2><p className="mt-4 max-w-2xl text-sm leading-6 text-white/55">Request the free 7-day pilot first, or choose the monthly plan that fits your creator or agency operation.</p></div>
-          <p className="max-w-xs text-xs leading-5 text-white/45">Creator and agency plans use secure Paystack checkout. Production scope and delivery details are agreed during onboarding.</p>
+          <p className="max-w-xs text-xs leading-5 text-white/45">Creator plans use secure Paystack checkout. Agency subscriptions require zero-amount card verification before recurring billing can be scheduled.</p>
         </div>
 
         <div id="trial" className="elite-glass mb-8 scroll-mt-24 overflow-hidden rounded-[1.8rem] border border-[#e9c979]/30 p-6 sm:p-8 md:p-10">
