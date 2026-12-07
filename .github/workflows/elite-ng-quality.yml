@@ -40,7 +40,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Lint changed production paths
-        run: npx eslint src/components/ChatB2KConcierge.tsx src/test/chatb2k-concierge-owner-isolation.test.tsx supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts
+        run: npx eslint src/components/ChatB2KConcierge.tsx src/test/chatb2k-concierge-owner-isolation.test.tsx supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts src/pages/Auth.tsx src/pages/EliteCheckout.tsx src/lib/elite-checkout-return.ts src/test/elite-checkout-return.test.ts
       - name: Unit tests
         run: npm run test
       - name: Production build

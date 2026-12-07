@@ -30,14 +30,25 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const now=new Date().toISOString();
  const patch:Record<string,unknown>={subscription_status:status,subscription_plan:offerSlug,billing_reference:reference,updated_at:now};
  if(status==="active")patch.status="in_progress";
- const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["approved","in_progress"]);
+ const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
 if(event.event==="subscription.create"){
  if(eliteSubscriptionCode&&elitePlanCode&&eliteEmail){
-  const {data:c,error}=await eliteAdmin.from("elite_media_checkouts").select("reference,metadata,auth_user_id,offer_slug").eq("email",eliteEmail).eq("paystack_plan_code",elitePlanCode).in("status",["pending","paid","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  const {data:c,error}=await eliteAdmin.from("elite_media_checkouts").select("reference,metadata,auth_user_id,offer_slug,status").eq("email",eliteEmail).eq("paystack_plan_code",elitePlanCode).in("status",["pending","paid","active"]).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(error)throw error;
-  if(c){const now=new Date().toISOString();const meta={...(c.metadata??{}),paystack_subscription_code:eliteSubscriptionCode,subscription_status:"active"};const {error:e}=await eliteAdmin.from("elite_media_checkouts").update({paystack_subscription_code:eliteSubscriptionCode,status:"active",metadata:meta,updated_at:now}).eq("reference",c.reference);if(e)throw e;const {data:s}=await eliteAdmin.from("resoflex_subscribers").select("metadata,user_id").eq("reference",c.reference).maybeSingle();if(s)await eliteAdmin.from("resoflex_subscribers").update({metadata:{...(s.metadata??{}),paystack_subscription_code:eliteSubscriptionCode,subscription_status:"active"},updated_at:now}).eq("reference",c.reference);await syncEliteRequest(c.auth_user_id??s?.user_id??null,c.offer_slug,"active",c.reference);}
+  if(c){
+   const alreadyCharged=["paid","active"].includes(String(c.status));
+   const subscriptionStatus=alreadyCharged?"active":"pending";
+   const checkoutStatus=alreadyCharged?"active":"pending";
+   const now=new Date().toISOString();
+   const meta={...(c.metadata??{}),paystack_subscription_code:eliteSubscriptionCode,subscription_status:subscriptionStatus};
+   const {error:e}=await eliteAdmin.from("elite_media_checkouts").update({paystack_subscription_code:eliteSubscriptionCode,status:checkoutStatus,metadata:meta,updated_at:now}).eq("reference",c.reference);
+   if(e)throw e;
+   const {data:s}=await eliteAdmin.from("resoflex_subscribers").select("metadata,user_id").eq("reference",c.reference).maybeSingle();
+   if(s)await eliteAdmin.from("resoflex_subscribers").update({metadata:{...(s.metadata??{}),paystack_subscription_code:eliteSubscriptionCode,subscription_status:subscriptionStatus},updated_at:now}).eq("reference",c.reference);
+   if(alreadyCharged)await syncEliteRequest(c.auth_user_id??s?.user_id??null,c.offer_slug,"active",c.reference);
+  }
  }
  return json({received:true,elite_subscription:"processed"});
 }

@@ -62,17 +62,20 @@ Deno.serve(async (req: Request) => {
     }
     const offer = offers[slug as keyof typeof offers];
     if (!offer) return json(400, { error: "invalid_offer" }, origin);
-    const email = String(body?.email ?? "").trim().toLowerCase().slice(0, 255);
-    const fullName = String(body?.name ?? "").trim().slice(0, 120);
+    const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!bearer) return json(401, { error: "verified_account_required" }, origin);
+    const { data: { user }, error: authError } = await admin.auth.getUser(bearer);
+    if (authError || !user || !user.email || !user.email_confirmed_at)
+      return json(401, { error: "verified_account_required" }, origin);
+    const email = user.email.trim().toLowerCase().slice(0, 255);
+    const suppliedEmail = String(body?.email ?? "").trim().toLowerCase().slice(0, 255);
+    if (suppliedEmail && suppliedEmail !== email)
+      return json(409, { error: "checkout_email_must_match_verified_account" }, origin);
+    const fullName = String(body?.name ?? user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? "").trim().slice(0, 120);
     const phone = String(body?.phone ?? "").trim().slice(0, 32);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || fullName.length < 2 || phone.length < 7)
-      return json(400, { error: "valid_email_name_and_phone_required" }, origin);
-    let authUserId: string | null = null;
-    const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-    if (bearer) {
-      const { data: { user } } = await admin.auth.getUser(bearer);
-      if (user) authUserId = user.id;
-    }
+      return json(400, { error: "valid_name_and_phone_required" }, origin);
+    const authUserId: string = user.id;
     const fx = await getNgnPerUsd();
     const amountNgn = Math.round(offer.usd * fx.rate);
     const amountKobo = amountNgn * 100;

@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/functions/paystack-init/**"
       - "supabase/functions/paystack-webhook/**"
+      - "supabase/functions/elite-media-checkout/**"
       - ".github/workflows/deploy-paystack-edge-functions.yml"
   workflow_dispatch:
 
@@ -43,7 +44,8 @@ jobs:
         run: |
           test -s supabase/functions/paystack-init/index.ts
           test -s supabase/functions/paystack-webhook/index.ts
-          echo "Both Paystack function entrypoints exist."
+          test -s supabase/functions/elite-media-checkout/index.ts
+          echo "Paystack init, webhook, and Elite Media checkout entrypoints exist."
 
       - name: Deploy Paystack initialization endpoint
         shell: bash
@@ -54,3 +56,8 @@ jobs:
         shell: bash
         run: |
           supabase functions deploy paystack-webhook --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
+
+      - name: Deploy Elite Media checkout
+        shell: bash
+        run: |
+          supabase functions deploy elite-media-checkout --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
