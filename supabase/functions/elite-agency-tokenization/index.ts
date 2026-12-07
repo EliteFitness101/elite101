@@ -130,8 +130,14 @@ Deno.serve(async (req: Request) => {
       subscription_amount_ngn: subscriptionAmountNgn, paystack_plan_code: planCode,
       metadata: { fx_rate_ngn_per_usd: quote.rate, fx_source_updated_at: quote.updatedAt, tokenization_amount_ngn: tokenizationAmountNgn },
     });
-    if (tokenError) throw new Error("authorization_persistence_failed");
-    const transaction = await paystack("/transaction/initialize", "POST", {
+    if (tokenError) {
+      await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
+      await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
+      throw new Error("authorization_persistence_failed");
+    }
+    let transaction: any;
+    try {
+      transaction = await paystack("/transaction/initialize", "POST", {
       email, amount: tokenizationAmountKobo, currency: "NGN", reference: tokenizationReference,
       callback_url: `https://elite.resofit.fit/checkout?payment=agency-tokenization-return&reference=${encodeURIComponent(tokenizationReference)}`,
       channels: ["card"],
@@ -139,8 +145,14 @@ Deno.serve(async (req: Request) => {
         checkout_reference: checkoutReference, auth_user_id: user.id, offer_slug: slug,
         amount_ngn: tokenizationAmountNgn, subscription_amount_ngn: subscriptionAmountNgn,
         paystack_plan_code: planCode, customer_email: email },
-    });
-    if (!transaction?.authorization_url) throw new Error("paystack_authorization_url_missing");
+      });
+      if (!transaction?.authorization_url) throw new Error("paystack_authorization_url_missing");
+    } catch (initializeError) {
+      await admin.from("elite_agency_authorizations").update({ status: "failed", metadata: { initialization_error: String(initializeError) }, updated_at: new Date().toISOString() }).eq("tokenization_reference", tokenizationReference);
+      await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
+      await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
+      throw initializeError;
+    }
     return json(200, { ok: true, authorization_url: transaction.authorization_url,
       reference: tokenizationReference, checkout_reference: checkoutReference,
       tokenization_amount_ngn: tokenizationAmountNgn, subscription_amount_ngn: subscriptionAmountNgn,
