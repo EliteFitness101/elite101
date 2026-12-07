@@ -101,6 +101,7 @@ Deno.serve(async (req: Request) => {
       authorization_amount_ngn: isAgency ? authorizationAmountNgn : null,
       authorization_amount_kobo: isAgency ? transactionAmountKobo : null,
       recurring_consent: isAgency,
+      recurring_consent_at: isAgency ? new Date().toISOString() : null,
       recurring_consent_version: isAgency ? "elite-agency-recurring-v1" : null,
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
