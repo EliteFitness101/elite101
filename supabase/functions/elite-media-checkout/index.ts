@@ -58,6 +58,11 @@ Deno.serve(async (req: Request) => {
     const isAgency = slug === "agency-workspace" || slug === "agency-production-retainer";
     if (isAgency && body?.recurring_consent !== true)
       return json(400, { error: "recurring_consent_required" }, origin);
+    if (isAgency) {
+      const { data: encryptionKey, error: encryptionKeyError } = await admin.rpc("chatb2k_get_runtime_secret", { p_name: "PAYSTACK_AUTH_ENCRYPTION_KEY" });
+      if (encryptionKeyError || typeof encryptionKey !== "string" || !/^[0-9a-f]{64}$/i.test(encryptionKey))
+        return json(503, { error: "agency_card_authorization_not_configured" }, origin);
+    }
     const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!bearer) return json(401, { error: "verified_account_required" }, origin);
     const { data: { user }, error: authError } = await admin.auth.getUser(bearer);
