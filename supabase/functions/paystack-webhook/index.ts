@@ -25,6 +25,11 @@ const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
+if((event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
+ const internalResponse=await fetch((Deno.env.get("SUPABASE_URL")??"")+"/functions/v1/elite-agency-authorization-webhook",{method:"POST",headers:{"Authorization":"Bearer "+(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??""),"Content-Type":"application/json"},body:bodyText,signal:AbortSignal.timeout(25000)});
+ const internalBody=await internalResponse.json().catch(()=>({error:"agency_lifecycle_response_invalid"}));
+ return json(internalBody,internalResponse.status);
+}
 const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,reference:string)=>{
  if(!userId||!offerSlug)return;
  const now=new Date().toISOString();
