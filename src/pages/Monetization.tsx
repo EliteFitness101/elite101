@@ -142,7 +142,7 @@ function OfferCard({ offer, ngnEstimate, fxUpdatedAt, mediaAssets }: { offer: Of
         {offer.features.map((feature) => <li key={feature} className="flex gap-3 text-sm leading-5 text-white/70"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#e7c36f]" />{feature}</li>)}
       </ul>
       <OfferButton offer={offer} />
-      <p className="mt-3 text-center text-[11px] leading-4 text-white/40">{offer.slug.startsWith("agency-") ? "Agency plans begin with a one-time refundable NGN card verification; monthly billing starts after the seven-day trial." : "Monthly recurring plan · secure Paystack checkout. Production deliverables follow the selected plan and published service terms."}</p>
+      <p className="mt-3 text-center text-[11px] leading-4 text-white/40">{offer.slug.startsWith("agency-") ? "Paid Agency enrollment is separate from the free pilot. It requires a separate checkout, refundable card verification and explicit recurring-billing consent." : "Monthly recurring plan · secure Paystack checkout. Production deliverables follow the selected plan and published service terms."}</p>
       <Link to={`/offers/${offer.slug}`} className="mt-4 inline-flex items-center justify-center gap-1 text-xs text-[#f4d58b]/80 hover:text-[#f4d58b]">View full details <ArrowRight className="h-3 w-3" /></Link>
     </article>
   );
@@ -195,16 +195,16 @@ function PricingPage() {
       <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 0.5 }} id="offers" className="relative z-10 mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 md:py-20">
         <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div><p className="elite-kicker mb-3">CHOOSE YOUR NEXT MOVE</p><h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">Choose your next step: <span className="elite-gold-text">trial or plan.</span></h2><p className="mt-4 max-w-2xl text-sm leading-6 text-white/55">Request the free 7-day pilot first, or choose the monthly plan that fits your creator or agency operation.</p></div>
-          <p className="max-w-xs text-xs leading-5 text-white/45">Creator plans use secure Paystack checkout. Agency plans use a one-time refundable NGN card verification, followed by a seven-day trial before monthly billing begins.</p>
+          <p className="max-w-xs text-xs leading-5 text-white/45">Creator plans use secure Paystack checkout. The free pilot requires no payment method, card verification or charge. Paid Agency enrollment is a separate checkout and requires its own explicit recurring-billing authorization.</p>
         </div>
 
         <div id="trial" className="elite-glass mb-8 scroll-mt-24 overflow-hidden rounded-[1.8rem] border border-[#e9c979]/30 p-6 sm:p-8 md:p-10">
           <div className="grid gap-7 lg:grid-cols-[1.15fr_.85fr] lg:items-center">
             <div>
-              <span className="elite-pill mb-4"><Sparkles className="h-3 w-3" /> FREE 7-DAY CREATOR PILOT</span>
+              <span className="elite-pill mb-4"><Sparkles className="h-3 w-3" /> FREE 7-DAY PILOT</span>
               <h3 className="text-3xl font-semibold tracking-tight sm:text-4xl">Try Elite Media before you subscribe.</h3>
               <p className="mt-4 max-w-2xl text-sm leading-7 text-white/60">Start with a focused one-week pilot. See how your approved BIGO highlights can become a more consistent content workflow—then decide whether a paid plan is worth continuing.</p>
-              <p className="mt-4 text-sm font-medium text-[#f4d58b]">Free for 7 days · No automatic paid subscription</p>
+              <p className="mt-4 text-sm font-medium text-[#f4d58b]">Free for 7 days · No card, authorization, charge or automatic paid subscription</p>
             </div>
             <div className="rounded-2xl border border-white/10 bg-black/20 p-5">
               <p className="elite-kicker mb-4">YOUR PILOT INCLUDES</p>
@@ -214,7 +214,7 @@ function PricingPage() {
               <Button asChild className="elite-cta mt-6 h-12 w-full rounded-full font-semibold">
                 <Link to="/auth?role=model&intent=elite-media-free-trial">Request my free trial <ArrowRight className="ml-2 h-4 w-4" /></Link>
               </Button>
-              <p className="mt-3 text-center text-[11px] leading-5 text-white/40">Creator pilot access is approval-based and never converts automatically to a paid subscription. Publishing is automated only where an integration is connected and verified.</p>
+              <p className="mt-3 text-center text-[11px] leading-5 text-white/40">Pilot access is approval-based. No payment method or card verification is required. When the seven days end, the pilot expires without creating a subscription or billing the customer. Continuing requires a separate, affirmative paid-plan selection and checkout. Publishing is automated only where an integration is connected and verified.</p>
             </div>
           </div>
         </div>
