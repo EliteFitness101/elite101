@@ -1,4 +1,4 @@
-const checkoutOffers = new Set(["highlight-launch-pack", "creator-starter", "creator-pro"]);
+const checkoutOffers = new Set(["highlight-launch-pack", "creator-starter", "creator-pro", "agency-workspace", "agency-production-retainer"]);
 
 export function getSafeEliteCheckoutReturnTo(candidate: string | null): string | null {
   if (!candidate || !candidate.startsWith("/")) return null;

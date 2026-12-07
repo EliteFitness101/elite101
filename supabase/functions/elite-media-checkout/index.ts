@@ -53,13 +53,6 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json();
     const slug = String(body?.offer_slug ?? "");
-    if (slug === "agency-workspace" || slug === "agency-production-retainer") {
-      return json(409, {
-        error: "consultation_required",
-        message: "Agency offers require a consultation request and cannot be purchased through direct checkout.",
-        offer_slug: slug,
-      }, origin);
-    }
     const offer = offers[slug as keyof typeof offers];
     if (!offer) return json(400, { error: "invalid_offer" }, origin);
     const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -98,7 +91,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     const metadata = {
-      checkout_channel: "elite_media_paystack", sku: `ELITE-${slug.toUpperCase()}`,
+      checkout_channel: "elite_media_paystack", checkout_reference: reference, sku: `ELITE-${slug.toUpperCase()}`,
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
       fx_source_updated_at: fx.updatedAt, paystack_plan_code: planCode, auth_user_id: authUserId,

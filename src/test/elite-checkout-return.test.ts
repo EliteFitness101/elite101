@@ -16,7 +16,8 @@ describe("Elite checkout post-auth redirect", () => {
     expect(getSafeEliteCheckoutReturnTo("/dashboard/elite-media")).toBeNull();
   });
 
-  it("rejects agency offers from direct checkout return paths", () => {
-    expect(getSafeEliteCheckoutReturnTo("/checkout?offer=agency-workspace")).toBeNull();
+  it("preserves Agency Workspace and Agency Production checkout offers", () => {
+    expect(getSafeEliteCheckoutReturnTo("/checkout?offer=agency-workspace")).toBe("/checkout?offer=agency-workspace");
+    expect(getSafeEliteCheckoutReturnTo("/checkout?offer=agency-production-retainer")).toBe("/checkout?offer=agency-production-retainer");
   });
 });

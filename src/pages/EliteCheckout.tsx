@@ -9,6 +9,8 @@ const offers: Record<string, { name: string; usd: number; interval: "once" | "mo
   "highlight-launch-pack": { name: "Highlight Launch Pack", usd: 49, interval: "once", description: "One-time editing and delivery package." },
   "creator-starter": { name: "Starter", usd: 9, interval: "monthly", description: "Creator workspace subscription, billed monthly." },
   "creator-pro": { name: "Pro", usd: 19, interval: "monthly", description: "Expanded creator workflow, billed monthly." },
+  "agency-workspace": { name: "Agency Workspace", usd: 99, interval: "monthly", description: "Shared monthly workspace for multi-creator operations." },
+  "agency-production-retainer": { name: "Agency Production", usd: 300, interval: "monthly", description: "Managed monthly production plan with agreed scope and delivery." },
 };
 
 type CheckoutStatus = { status: string; offer_name: string; amount_ngn: number; currency: string; billing_interval: string; paid_at?: string | null };
@@ -18,7 +20,8 @@ export default function EliteCheckout() {
   const { user, loading: authLoading } = useAuth();
   const slug = params.get("offer") ?? "";
   const offer = offers[slug];
-  const offerIntent = slug === "creator-starter" ? "elite-creator-starter" : slug === "creator-pro" ? "elite-creator-pro" : slug === "highlight-launch-pack" ? "elite-highlight-launch-pack" : null;
+  const offerIntent = slug === "creator-starter" ? "elite-creator-starter" : slug === "creator-pro" ? "elite-creator-pro" : slug === "highlight-launch-pack" ? "elite-highlight-launch-pack" : slug === "agency-workspace" ? "elite-agency-workspace" : slug === "agency-production-retainer" ? "elite-agency-production-retainer" : null;
+  const offerRole = slug.startsWith("agency-") ? "brand" : "model";
   const returnedReference = params.get("reference") ?? params.get("trxref") ?? "";
   const isReturn = params.get("payment") === "return" && Boolean(returnedReference);
   const [name, setName] = useState("");
@@ -128,11 +131,11 @@ export default function EliteCheckout() {
           ) : offer && authLoading ? (
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><p className="mt-3 text-sm text-white/60">Checking your secure account session…</p></div>
           ) : offer && !user ? (
-            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Sign in before checkout.</h1><p className="mt-3 text-sm leading-6 text-white/60">Your Elite creator plan must be linked to a verified account so your workspace and subscription can be provisioned correctly after Paystack confirms payment.</p><Link to={`/auth?role=model&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="elite-cta mt-6 inline-flex h-12 items-center justify-center rounded-full px-6 font-semibold">Sign in or create account <ArrowRight className="ml-2 h-4 w-4" /></Link></div>
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Sign in before checkout.</h1><p className="mt-3 text-sm leading-6 text-white/60">Your selected Elite offer must be linked to a verified account so your workspace and subscription can be provisioned correctly after Paystack confirms payment.</p><Link to={`/auth?role=${offerRole}&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="elite-cta mt-6 inline-flex h-12 items-center justify-center rounded-full px-6 font-semibold">Sign in or create account <ArrowRight className="ml-2 h-4 w-4" /></Link></div>
           ) : offer && !user.email_confirmed_at ? (
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Verify your email first.</h1><p className="mt-3 text-sm leading-6 text-white/60">Checkout is available after your Elite account email is verified. Complete the verification link, then return to this offer.</p><Link to="/auth" className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Open account sign-in</Link></div>
           ) : offer && !requestReady ? (
-            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><h1 className="mt-4 text-2xl font-semibold">{requestError ? "Offer request needs attention." : "Preparing your account."}</h1><p className="mt-3 text-sm leading-6 text-white/60">{requestError || "Recording your selected offer against your verified Elite account before checkout."}</p>{requestError && <Link to={`/auth?role=model&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Retry request and return to checkout</Link>}</div>
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><h1 className="mt-4 text-2xl font-semibold">{requestError ? "Offer request needs attention." : "Preparing your account."}</h1><p className="mt-3 text-sm leading-6 text-white/60">{requestError || "Preparing your selected offer against your verified Elite account before checkout."}</p>{requestError && <Link to={`/auth?role=${offerRole}&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Retry request and return to checkout</Link>}</div>
           ) : offer ? (
             <>
               <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Complete your order.</h1>
@@ -159,8 +162,6 @@ export default function EliteCheckout() {
                 )}
               </div>
             </>
-          ) : slug === "agency-workspace" || slug === "agency-production-retainer" ? (
-            <div className="mt-6"><h1 className="text-4xl font-semibold">Let's scope your agency workflow.</h1><p className="mt-4 text-white/60">Agency workspace and managed production start with a consultation. Share your requirements and receive an agreed proposal before any payment is requested.</p><Link to={`/auth?role=brand&intent=elite-${slug}`} className="elite-cta mt-7 inline-flex h-12 items-center rounded-full px-6 font-semibold">Request agency consultation <ArrowRight className="ml-2 h-4 w-4" /></Link></div>
           ) : (
             <div className="mt-6"><h1 className="text-4xl font-semibold">Choose an offer first.</h1><p className="mt-4 text-white/60">Select an Elite NG offer to start secure checkout.</p><Link to="/monetization" className="elite-cta mt-7 inline-flex h-12 items-center rounded-full px-6 font-semibold">View offers <ArrowRight className="ml-2 h-4 w-4" /></Link></div>
           )}
