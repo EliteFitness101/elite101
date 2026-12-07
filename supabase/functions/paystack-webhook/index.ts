@@ -34,6 +34,69 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
+if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"){
+ const tokenRef=String(eliteData?.reference??"").trim();
+ const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("*").eq("tokenization_reference",tokenRef).maybeSingle();
+ if(tokenLookupError)throw tokenLookupError;
+ if(!tokenRow)return json({error:"Agency tokenization context not found"},404);
+ if(tokenRow.status!=="pending")return json({received:true,agency_tokenization:"already_processed",status:tokenRow.status});
+ const {data:claimed,error:claimError}=await eliteAdmin.from("elite_agency_authorizations").update({status:"processing",updated_at:new Date().toISOString()}).eq("id",tokenRow.id).eq("status","pending").select("id").maybeSingle();
+ if(claimError)throw claimError;
+ if(!claimed)return json({received:true,agency_tokenization:"duplicate"});
+ try{
+  const verificationResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(tokenRef),{headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(15000)});
+  const verification=await verificationResponse.json().catch(()=>null);
+  const verified=verification?.data;
+  const verifiedMetadata=verified?.metadata??{};
+  const valid=verificationResponse.ok&&verification?.status===true&&verified?.status==="success"&&
+   Number(verified?.amount)===Number(tokenRow.tokenization_amount_kobo)&&verified?.currency==="NGN"&&
+   String(verified?.customer?.email??"").trim().toLowerCase()===String(tokenRow.email).trim().toLowerCase()&&
+   String(verifiedMetadata?.checkout_reference??"")===String(tokenRow.checkout_reference)&&
+   String(verifiedMetadata?.auth_user_id??"")===String(tokenRow.user_id)&&
+   String(verifiedMetadata?.paystack_plan_code??"")===String(tokenRow.paystack_plan_code);
+  if(!valid)throw new Error("agency_tokenization_verification_mismatch");
+  const authorization=verified?.authorization??{};
+  const customer=verified?.customer??{};
+  const refundResponse=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction:tokenRef,amount:Number(tokenRow.tokenization_amount_kobo)}),signal:AbortSignal.timeout(15000)});
+  const refundPayload=await refundResponse.json().catch(()=>null);
+  if(!refundResponse.ok||refundPayload?.status!==true)throw new Error("agency_tokenization_refund_rejected");
+  const refundReference=String(refundPayload?.data?.refund_reference??refundPayload?.data?.reference??"");
+  if(authorization?.reusable!==true||!authorization?.authorization_code||!customer?.customer_code){
+   await eliteAdmin.from("elite_agency_authorizations").update({status:"authorization_failed_refunded",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),authorization_reusable:false},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+   return json({received:true,agency_tokenization:"refunded_authorization_not_reusable"});
+  }
+  const startAt=new Date(new Date(verified?.paid_at??Date.now()).getTime()+7*24*60*60*1000);
+  const subscriptionResponse=await fetch("https://api.paystack.co/subscription",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({customer:String(customer.customer_code),plan:String(tokenRow.paystack_plan_code),authorization:String(authorization.authorization_code),start_date:startAt.toISOString()}),signal:AbortSignal.timeout(15000)});
+  const subscriptionPayload=await subscriptionResponse.json().catch(()=>null);
+  if(!subscriptionResponse.ok||subscriptionPayload?.status!==true||!subscriptionPayload?.data?.subscription_code)
+   throw new Error("agency_subscription_schedule_rejected_after_refund");
+  const subscriptionCode=String(subscriptionPayload.data.subscription_code);
+  const now=new Date().toISOString();
+  const {error:tokenUpdateError}=await eliteAdmin.from("elite_agency_authorizations").update({
+   status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
+   paystack_customer_code:String(customer.customer_code),authorization_code:String(authorization.authorization_code),
+   paystack_subscription_code:subscriptionCode,subscription_start_at:startAt.toISOString(),
+   metadata:{...(tokenRow.metadata??{}),authorization_reusable:true,tokenization_paid_at:verified?.paid_at??now,refund_response_status:refundPayload?.data?.status??null}
+  ,updated_at:now}).eq("id",tokenRow.id);
+  if(tokenUpdateError)throw tokenUpdateError;
+  const {data:checkout,error:checkoutLookupError}=await eliteAdmin.from("elite_media_checkouts").select("metadata").eq("reference",tokenRow.checkout_reference).maybeSingle();
+  if(checkoutLookupError)throw checkoutLookupError;
+  const {error:checkoutUpdateError}=await eliteAdmin.from("elite_media_checkouts").update({
+   paystack_subscription_code:subscriptionCode,status:"pending",
+   metadata:{...(checkout?.metadata??{}),paystack_subscription_code:subscriptionCode,subscription_status:"pending",subscription_start_at:startAt.toISOString(),tokenization_reference:tokenRef,tokenization_refund_reference:refundReference||null}
+  ,updated_at:now}).eq("reference",tokenRow.checkout_reference);
+  if(checkoutUpdateError)throw checkoutUpdateError;
+  const {data:subscriber,error:subscriberLookupError}=await eliteAdmin.from("resoflex_subscribers").select("metadata").eq("reference",tokenRow.checkout_reference).maybeSingle();
+  if(subscriberLookupError)throw subscriberLookupError;
+  const {error:subscriberUpdateError}=await eliteAdmin.from("resoflex_subscribers").update({metadata:{...(subscriber?.metadata??{}),paystack_subscription_code:subscriptionCode,subscription_status:"pending",subscription_start_at:startAt.toISOString()},updated_at:now}).eq("reference",tokenRow.checkout_reference);
+  if(subscriberUpdateError)throw subscriberUpdateError;
+  return json({received:true,agency_tokenization:"refund_initiated_subscription_scheduled",subscription_start_at:startAt.toISOString()});
+ }catch(tokenizationError){
+  console.error("Agency tokenization processing requires reconciliation",{reference:tokenRef,error:String(tokenizationError)});
+  await eliteAdmin.from("elite_agency_authorizations").update({status:"manual_review",metadata:{...(tokenRow.metadata??{}),processing_error:String(tokenizationError)},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+  return json({error:"Agency authorization requires manual reconciliation"},500);
+ }
+}
 if(event.event==="subscription.create"){
  if(eliteSubscriptionCode&&elitePlanCode&&eliteEmail){
   let checkoutReference=String(eliteData?.reference??eliteData?.metadata?.checkout_reference??"").trim();
