@@ -39,6 +39,7 @@ jobs:
           test -s supabase/functions/paystack-webhook/index.ts
           test -s supabase/functions/elite-media-checkout/index.ts
           test -s supabase/functions/elite-media-checkout-status/index.ts
+      test -s supabase/functions/elite-agency-tokenization/index.ts
           test -s supabase/functions/shopify-order-webhook/index.ts
           echo "Paystack, Elite agency, and Shopify commerce entrypoints exist."
 
@@ -62,6 +63,11 @@ jobs:
         run: |
           supabase functions deploy elite-media-checkout-status --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
 
+
+      - name: Deploy authenticated Elite agency tokenization
+        shell: bash
+        run: |
+          supabase functions deploy elite-agency-tokenization --project-ref vbqjvmnhdtdhmeeudqnn
 
       - name: Deploy Shopify paid-order webhook
         shell: bash
