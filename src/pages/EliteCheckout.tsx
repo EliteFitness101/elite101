@@ -13,7 +13,7 @@ const offers: Record<string, { name: string; usd: number; interval: "once" | "mo
   "agency-production-retainer": { name: "Agency Production", usd: 300, interval: "monthly", description: "Managed monthly production plan with agreed scope and delivery." },
 };
 
-type CheckoutStatus = { status: string; offer_name: string; amount_ngn: number; currency: string; billing_interval: string; paid_at?: string | null };
+type CheckoutStatus = { status: string; offer_name?: string; amount_ngn?: number; currency?: string; billing_interval?: string; paid_at?: string | null; refund_status?: string; subscription_start_at?: string | null };
 
 export default function EliteCheckout() {
   const [params] = useSearchParams();
@@ -24,7 +24,8 @@ export default function EliteCheckout() {
   const offerRole = slug.startsWith("agency-") ? "brand" : "model";
   const agencyAuthorizationRequired = slug.startsWith("agency-");
   const returnedReference = params.get("reference") ?? params.get("trxref") ?? "";
-  const isReturn = params.get("payment") === "return" && Boolean(returnedReference);
+  const agencyTokenizationReturn = params.get("payment") === "agency-tokenization-return";
+  const isReturn = (params.get("payment") === "return" || agencyTokenizationReturn) && Boolean(returnedReference);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -76,7 +77,7 @@ export default function EliteCheckout() {
     const check = async () => {
       if (!active) return;
       setCheckingStatus(true);
-      const { data, error: invokeError } = await supabase.functions.invoke("elite-media-checkout-status", { body: { reference: returnedReference } });
+      const { data, error: invokeError } = await supabase.functions.invoke(agencyTokenizationReturn ? "elite-agency-tokenization" : "elite-media-checkout-status", { body: agencyTokenizationReturn ? { action: "status", reference: returnedReference } : { reference: returnedReference } });
       if (!active) return;
       if (!invokeError && data && typeof data.status === "string") setPaymentStatus(data as CheckoutStatus);
       attempts += 1;
@@ -97,21 +98,23 @@ export default function EliteCheckout() {
     setPrepared(null);
     setBusy(true);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("elite-media-checkout", {
-        body: { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim() },
+      const { data, error: invokeError } = await supabase.functions.invoke(agencyAuthorizationRequired ? "elite-agency-tokenization" : "elite-media-checkout", {
+        body: agencyAuthorizationRequired
+          ? { offer_slug: slug, name: name.trim(), phone: phone.trim(), tokenization_consent: confirmed, recurring_consent: confirmed }
+          : { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim() },
       });
       if (invokeError) {
         const context = (invokeError as { context?: Response }).context;
         const payload = context ? await context.clone().json().catch(() => null) : null;
         throw new Error(payload?.message || payload?.error || invokeError.message || "Checkout could not be prepared. Please try again.");
       }
-      if (!data?.authorization_url || !data?.reference || !Number.isFinite(Number(data?.amount_ngn))) {
+      if (!data?.authorization_url || !data?.reference || !Number.isFinite(Number(data?.amount_ngn ?? data?.tokenization_amount_ngn))) {
         throw new Error(data?.message || data?.error || "Checkout could not be prepared. Please try again.");
       }
       setPrepared({
         authorization_url: data.authorization_url,
         reference: data.reference,
-        amount_ngn: Number(data.amount_ngn),
+        amount_ngn: Number(data.tokenization_amount_ngn ?? data.amount_ngn),
         fx_source_updated_at: String(data.fx_source_updated_at ?? ""),
       });
     } catch (e) {
@@ -134,7 +137,7 @@ export default function EliteCheckout() {
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Payment status</h1>
               <p className="mt-4 text-sm leading-7 text-white/60">Your return from Paystack is not by itself proof of payment. We confirm payment from the verified payment event.</p>
               <div className="elite-glass mt-7 rounded-3xl p-6">
-                {paymentStatus?.status === "paid" || paymentStatus?.status === "active" ? <><CheckCircle2 className="h-8 w-8 text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">Payment confirmed</h2><p className="mt-2 text-sm text-white/60">{paymentStatus.offer_name} · {currency.format(paymentStatus.amount_ngn)} {paymentStatus.billing_interval === "monthly" ? "per month" : "one time"}.</p>{paymentStatus.billing_interval === "monthly" && <Link to="/manage-subscription" className="mt-4 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Manage or cancel subscription <ArrowRight className="h-4 w-4" /></Link>}</> : <><LoaderCircle className="h-8 w-8 animate-spin text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">{paymentStatus?.status === "failed" ? "Payment was not completed" : "Confirming your payment"}</h2><p className="mt-2 text-sm leading-6 text-white/60">{checkingStatus ? "Waiting for the verified Paystack confirmation…" : "The payment is not yet confirmed. If you completed payment, wait briefly and refresh this page."}</p>{paymentStatus?.status === "pending" && <p className="mt-3 text-xs text-white/40">Reference: {returnedReference}</p>}</>}
+                {agencyTokenizationReturn && paymentStatus?.status === "scheduled" ? <><CheckCircle2 className="h-8 w-8 text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">Card authorization confirmed</h2><p className="mt-2 text-sm text-white/60">Your tokenization payment has been submitted for refund to the original card. Your first monthly subscription debit is scheduled for {paymentStatus.subscription_start_at ? new Date(paymentStatus.subscription_start_at).toLocaleString() : "seven days after authorization"}.</p></> : agencyTokenizationReturn && paymentStatus?.status === "authorization_failed_refunded" ? <><ShieldCheck className="h-8 w-8 text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">Card could not be saved</h2><p className="mt-2 text-sm text-white/60">The tokenization payment was submitted for refund. No subscription was scheduled.</p></> : paymentStatus?.status === "paid" || paymentStatus?.status === "active" ? <><CheckCircle2 className="h-8 w-8 text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">Payment confirmed</h2><p className="mt-2 text-sm text-white/60">{paymentStatus.offer_name} · {paymentStatus.amount_ngn ? currency.format(paymentStatus.amount_ngn) : ""} {paymentStatus.billing_interval === "monthly" ? "per month" : "one time"}.</p>{paymentStatus.billing_interval === "monthly" && <Link to="/manage-subscription" className="mt-4 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Manage or cancel subscription <ArrowRight className="h-4 w-4" /></Link>}</> : <><LoaderCircle className="h-8 w-8 animate-spin text-[#e9c979]" /><h2 className="mt-4 text-xl font-semibold">{paymentStatus?.status === "failed" ? "Payment was not completed" : "Confirming your payment"}</h2><p className="mt-2 text-sm leading-6 text-white/60">{checkingStatus ? "Waiting for the verified Paystack confirmation…" : "The payment is not yet confirmed. If you completed payment, wait briefly and refresh this page."}</p>{paymentStatus?.status === "pending" && <p className="mt-3 text-xs text-white/40">Reference: {returnedReference}</p>}</>}
                 <p className="mt-5 break-all text-xs text-white/40">Payment reference: {returnedReference}</p>
                 <Link to="/monetization" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Return to offers <ArrowRight className="h-4 w-4" /></Link>
               </div>
@@ -151,7 +154,7 @@ export default function EliteCheckout() {
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8">
               <ShieldCheck className="h-7 w-7 text-[#e9c979]" />
               <h1 className="mt-4 text-3xl font-semibold">Secure card verification is required.</h1>
-              <p className="mt-3 text-sm leading-7 text-white/65">Agency subscriptions require zero-amount card verification before recurring billing can be scheduled. This secure card-verification step is not connected yet, so checkout is paused. No payment will be taken until authorization is available.</p>
+              <p className="mt-3 text-sm leading-7 text-white/65">Use Paystack-hosted card checkout for a $1-equivalent NGN authorization payment. We submit a full refund against that same transaction, then schedule your selected monthly plan to begin seven days after successful authorization. ResoFit never collects or stores your card number or CVV.</p>
               <Link to="/monetization#offers" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Back to agency plans <ArrowRight className="h-4 w-4" /></Link>
             </div>
           ) : offer ? (
@@ -165,15 +168,15 @@ export default function EliteCheckout() {
                     <label className="block text-sm text-white/70">Full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
                     <label className="block text-sm text-white/70">Email address<input required type="email" maxLength={255} autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
                     <label className="block text-sm text-white/70">Phone number<input required type="tel" minLength={7} maxLength={32} autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
-                    {offer.interval === "monthly" && <label className="flex items-start gap-3 text-xs leading-5 text-white/55"><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 accent-[#e9c979]" /><span>I understand this is a recurring monthly subscription and authorize the monthly charge shown on the next step until I cancel.</span></label>}
+                    {offer.interval === "monthly" && <label className="flex items-start gap-3 text-xs leading-5 text-white/55"><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 accent-[#e9c979]" /><span>{agencyAuthorizationRequired ? "I authorize the $1-equivalent NGN card verification charge, its full refund to the original card, and the selected monthly subscription beginning seven days after successful authorization. I can cancel before the first debit." : "I understand this is a recurring monthly subscription and authorize the monthly charge shown on the next step until I cancel."}</span></label>}
                     {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{error}</p>}
                     <button disabled={busy || (offer.interval === "monthly" && !confirmed)} type="submit" className="elite-cta flex h-12 w-full items-center justify-center rounded-full font-semibold disabled:cursor-not-allowed disabled:opacity-50">{busy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> Preparing checkout…</> : <>Calculate secure payment <ArrowRight className="ml-2 h-4 w-4" /></>}</button>
                   </form>
                 ) : (
                   <div className="mt-7">
-                    <p className="text-sm text-white/55">Exact amount to authorize</p>
-                    <p className="mt-2 text-4xl font-semibold text-[#f4d58b]">{currency.format(prepared.amount_ngn)}<span className="ml-2 text-sm font-normal text-white/50">{offer.interval === "monthly" ? "/ month" : "one time"}</span></p>
-                    <p className="mt-3 text-xs leading-5 text-white/45">The NGN amount is based on a timestamped FX quote. {prepared.fx_source_updated_at ? `Quote updated ${new Date(prepared.fx_source_updated_at).toLocaleString()}. ` : ""}{offer.interval === "monthly" ? "This fixed NGN amount is used for future monthly renewals unless the subscription is changed or cancelled." : "This is a one-time charge."}</p>
+                    <p className="text-sm text-white/55">{agencyAuthorizationRequired ? "Refundable card verification charge" : "Exact amount to authorize"}</p>
+                    <p className="mt-2 text-4xl font-semibold text-[#f4d58b]">{currency.format(prepared.amount_ngn)}<span className="ml-2 text-sm font-normal text-white/50">{agencyAuthorizationRequired ? "one-time · refundable" : offer.interval === "monthly" ? "/ month" : "one time"}</span></p>
+                    <p className="mt-3 text-xs leading-5 text-white/45">The NGN amount is based on a timestamped FX quote. {prepared.fx_source_updated_at ? `Quote updated ${new Date(prepared.fx_source_updated_at).toLocaleString()}. ` : ""}{agencyAuthorizationRequired ? "This is a $1-equivalent tokenization payment, not the subscription price. A full refund is submitted against the original transaction. Your selected monthly subscription begins seven days after successful authorization." : offer.interval === "monthly" ? "This fixed NGN amount is used for future monthly renewals unless the subscription is changed or cancelled." : "This is a one-time charge."}</p>
                     <button onClick={() => window.location.assign(prepared.authorization_url)} className="elite-cta mt-6 flex h-12 w-full items-center justify-center rounded-full font-semibold">Continue to Paystack <ArrowRight className="ml-2 h-4 w-4" /></button>
                     <button onClick={() => setPrepared(null)} className="mt-4 w-full text-sm text-white/45 hover:text-white">Change details</button>
                   </div>
