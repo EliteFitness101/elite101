@@ -46,8 +46,33 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
     "Access-Control-Allow-Origin": origin, "Vary": "Origin",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   }});
+  if (req.method === "GET") {
+    try {
+      const [{ data: encryptionKey, error: encryptionError }, { error: databaseError }, fx] = await Promise.all([
+        admin.rpc("chatb2k_get_runtime_secret", { p_name: "PAYSTACK_AUTH_ENCRYPTION_KEY" }),
+        admin.from("elite_media_checkouts").select("reference").limit(1),
+        getNgnPerUsd(),
+      ]);
+      let paystackReachable = false;
+      if (PAYSTACK_SECRET_KEY.startsWith("sk_live_")) {
+        await paystack("/bank?country=nigeria&perPage=1", "GET");
+        paystackReachable = true;
+      }
+      const checks = {
+        live_paystack_key_configured: PAYSTACK_SECRET_KEY.startsWith("sk_live_"),
+        paystack_api_reachable: paystackReachable,
+        authorization_encryption_key_configured: !encryptionError && typeof encryptionKey === "string" && /^[0-9a-f]{64}$/i.test(encryptionKey),
+        database_connected: !databaseError,
+        fresh_ngn_fx_quote: Boolean(fx?.rate && fx?.updatedAt),
+      };
+      const ok = Object.values(checks).every(Boolean);
+      return json(ok ? 200 : 503, { ok, service: "elite-media-checkout", checks, fx_quote_updated_at: fx.updatedAt, checked_at: new Date().toISOString() }, origin);
+    } catch (error) {
+      return json(503, { ok: false, service: "elite-media-checkout", error: "health_check_failed", checked_at: new Date().toISOString() }, origin);
+    }
+  }
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, origin);
   if (!PAYSTACK_SECRET_KEY.startsWith("sk_live_")) return json(503, { error: "live_checkout_not_configured" }, origin);
   try {
