@@ -3,6 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Navbar } from "@/components/Navbar";
+import { useAuth } from "@/contexts/AuthContext";
+import { getSafeEliteCheckoutReturnTo } from "@/lib/elite-checkout-return";
 
 const offers: Record<string, { name: string; usd: number; interval: "once" | "monthly"; description: string }> = {
   "highlight-launch-pack": { name: "Highlight Launch Pack", usd: 49, interval: "once", description: "One-time editing and delivery package." },
@@ -14,6 +16,7 @@ type CheckoutStatus = { status: string; offer_name: string; amount_ngn: number; 
 
 export default function EliteCheckout() {
   const [params] = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
   const slug = params.get("offer") ?? "";
   const offer = offers[slug];
   const returnedReference = params.get("reference") ?? params.get("trxref") ?? "";
@@ -27,6 +30,13 @@ export default function EliteCheckout() {
   const [confirmed, setConfirmed] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<CheckoutStatus | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    if (user.email) setEmail(user.email);
+    const profileName = user.user_metadata?.display_name ?? user.user_metadata?.full_name;
+    if (typeof profileName === "string" && profileName.trim()) setName(profileName.trim());
+  }, [user]);
 
   useEffect(() => {
     if (!isReturn || !returnedReference) return;
@@ -93,6 +103,12 @@ export default function EliteCheckout() {
                 <Link to="/monetization" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Return to offers <ArrowRight className="h-4 w-4" /></Link>
               </div>
             </div>
+          ) : offer && authLoading ? (
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><p className="mt-3 text-sm text-white/60">Checking your secure account session…</p></div>
+          ) : offer && !user ? (
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Sign in before checkout.</h1><p className="mt-3 text-sm leading-6 text-white/60">Your Elite creator plan must be linked to a verified account so your workspace and subscription can be provisioned correctly after Paystack confirms payment.</p><Link to={`/auth?role=model&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="elite-cta mt-6 inline-flex h-12 items-center justify-center rounded-full px-6 font-semibold">Sign in or create account <ArrowRight className="ml-2 h-4 w-4" /></Link></div>
+          ) : offer && !user.email_confirmed_at ? (
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Verify your email first.</h1><p className="mt-3 text-sm leading-6 text-white/60">Checkout is available after your Elite account email is verified. Complete the verification link, then return to this offer.</p><Link to="/auth" className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Open account sign-in</Link></div>
           ) : offer ? (
             <>
               <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Complete your order.</h1>
