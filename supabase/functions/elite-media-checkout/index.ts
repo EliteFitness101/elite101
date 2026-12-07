@@ -17,7 +17,7 @@ const json = (status: number, body: unknown, origin: string) => new Response(JSO
     "Content-Type": "application/json", "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": origin, "Vary": "Origin",
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   },
 });
 async function paystack(path: string, method: string, body?: unknown) {
