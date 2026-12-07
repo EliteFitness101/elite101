@@ -77,7 +77,7 @@ const Auth = () => {
         .limit(10);
       if (cancelled) return;
       const now = Date.now();
-      const hasActiveEliteAccess = (existingMediaRequests ?? []).some((request: any) =>
+      const hasActiveEliteAccess = ((existingMediaRequests ?? []) as Array<{ status: string; subscription_status: string | null; trial_starts_at: string | null; trial_ends_at: string | null }>).some((request) =>
         (request.subscription_status === "trial" && request.trial_starts_at && request.trial_ends_at &&
           new Date(request.trial_starts_at).getTime() <= now && new Date(request.trial_ends_at).getTime() > now) ||
         ["active", "paid", "subscribed"].includes(String(request.subscription_status || "").toLowerCase())
