@@ -28,7 +28,7 @@ export default function EliteCheckout() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [prepared, setPrepared] = useState<{ authorization_url: string; reference: string; amount_ngn: number; fx_source_updated_at: string } | null>(null);
+  const [prepared, setPrepared] = useState<{ authorization_url: string; reference: string; amount_ngn: number; authorization_amount_ngn?: number | null; fx_source_updated_at: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -98,7 +98,7 @@ export default function EliteCheckout() {
     setBusy(true);
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("elite-media-checkout", {
-        body: { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim() },
+        body: { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim(), recurring_consent: confirmed },
       });
       if (invokeError) {
         const context = (invokeError as { context?: Response }).context;
@@ -112,6 +112,7 @@ export default function EliteCheckout() {
         authorization_url: data.authorization_url,
         reference: data.reference,
         amount_ngn: Number(data.amount_ngn),
+        authorization_amount_ngn: data.authorization_amount_ngn == null ? null : Number(data.authorization_amount_ngn),
         fx_source_updated_at: String(data.fx_source_updated_at ?? ""),
       });
     } catch (e) {
@@ -147,13 +148,6 @@ export default function EliteCheckout() {
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Verify your email first.</h1><p className="mt-3 text-sm leading-6 text-white/60">Checkout is available after your Elite account email is verified. Complete the verification link, then return to this offer.</p><Link to="/auth" className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Open account sign-in</Link></div>
           ) : offer && !requestReady ? (
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><h1 className="mt-4 text-2xl font-semibold">{requestError ? "Offer request needs attention." : "Preparing your account."}</h1><p className="mt-3 text-sm leading-6 text-white/60">{requestError || "Preparing your selected offer against your verified Elite account before checkout."}</p>{requestError && <Link to={`/auth?role=${offerRole}&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Retry request and return to checkout</Link>}</div>
-          ) : offer && agencyAuthorizationRequired ? (
-            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8">
-              <ShieldCheck className="h-7 w-7 text-[#e9c979]" />
-              <h1 className="mt-4 text-3xl font-semibold">Secure card verification is required.</h1>
-              <p className="mt-3 text-sm leading-7 text-white/65">Agency subscriptions require zero-amount card verification before recurring billing can be scheduled. This secure card-verification step is not connected yet, so checkout is paused. No payment will be taken until authorization is available.</p>
-              <Link to="/monetization#offers" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Back to agency plans <ArrowRight className="h-4 w-4" /></Link>
-            </div>
           ) : offer ? (
             <>
               <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Complete your order.</h1>
@@ -165,15 +159,16 @@ export default function EliteCheckout() {
                     <label className="block text-sm text-white/70">Full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={e => setName(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
                     <label className="block text-sm text-white/70">Email address<input required type="email" maxLength={255} autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
                     <label className="block text-sm text-white/70">Phone number<input required type="tel" minLength={7} maxLength={32} autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-black/30 px-4 text-white outline-none focus:border-[#e9c979]" /></label>
-                    {offer.interval === "monthly" && <label className="flex items-start gap-3 text-xs leading-5 text-white/55"><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 accent-[#e9c979]" /><span>I understand this is a recurring monthly subscription and authorize the monthly charge shown on the next step until I cancel.</span></label>}
+                    {offer.interval === "monthly" && <label className="flex items-start gap-3 text-xs leading-5 text-white/55"><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-1 accent-[#e9c979]" /><span>{agencyAuthorizationRequired ? "I authorize the refundable card-verification charge (approximately USD $1), consent to recurring monthly billing at the displayed plan price after a seven-day trial, with the first full charge scheduled for day eight, and understand I can cancel before renewal." : "I understand this is a recurring monthly subscription and authorize the monthly charge shown on the next step until I cancel."}</span></label>}
                     {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">{error}</p>}
                     <button disabled={busy || (offer.interval === "monthly" && !confirmed)} type="submit" className="elite-cta flex h-12 w-full items-center justify-center rounded-full font-semibold disabled:cursor-not-allowed disabled:opacity-50">{busy ? <><LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> Preparing checkout…</> : <>Calculate secure payment <ArrowRight className="ml-2 h-4 w-4" /></>}</button>
                   </form>
                 ) : (
                   <div className="mt-7">
-                    <p className="text-sm text-white/55">Exact amount to authorize</p>
-                    <p className="mt-2 text-4xl font-semibold text-[#f4d58b]">{currency.format(prepared.amount_ngn)}<span className="ml-2 text-sm font-normal text-white/50">{offer.interval === "monthly" ? "/ month" : "one time"}</span></p>
-                    <p className="mt-3 text-xs leading-5 text-white/45">The NGN amount is based on a timestamped FX quote. {prepared.fx_source_updated_at ? `Quote updated ${new Date(prepared.fx_source_updated_at).toLocaleString()}. ` : ""}{offer.interval === "monthly" ? "This fixed NGN amount is used for future monthly renewals unless the subscription is changed or cancelled." : "This is a one-time charge."}</p>
+                    <p className="text-sm text-white/55">{agencyAuthorizationRequired ? "Refundable card-verification amount" : "Exact amount to authorize"}</p>
+                    <p className="mt-2 text-4xl font-semibold text-[#f4d58b]">{currency.format(agencyAuthorizationRequired ? (prepared.authorization_amount_ngn ?? prepared.amount_ngn) : prepared.amount_ngn)}<span className="ml-2 text-sm font-normal text-white/50">{agencyAuthorizationRequired ? "refundable" : offer.interval === "monthly" ? "/ month" : "one time"}</span></p>
+                    {agencyAuthorizationRequired && <p className="mt-2 text-sm text-white/55">After the refund is processed: {currency.format(prepared.amount_ngn)} per month, starting on day eight.</p>}
+                    <p className="mt-3 text-xs leading-5 text-white/45">The NGN amount is based on a timestamped FX quote. {prepared.fx_source_updated_at ? `Quote updated ${new Date(prepared.fx_source_updated_at).toLocaleString()}. ` : ""}{agencyAuthorizationRequired ? "The card-verification charge is refunded in full. Your seven-day trial begins only after refund confirmation." : offer.interval === "monthly" ? "This fixed NGN amount is used for future monthly renewals unless the subscription is changed or cancelled." : "This is a one-time charge."}</p>
                     <button onClick={() => window.location.assign(prepared.authorization_url)} className="elite-cta mt-6 flex h-12 w-full items-center justify-center rounded-full font-semibold">Continue to Paystack <ArrowRight className="ml-2 h-4 w-4" /></button>
                     <button onClick={() => setPrepared(null)} className="mt-4 w-full text-sm text-white/45 hover:text-white">Change details</button>
                   </div>
