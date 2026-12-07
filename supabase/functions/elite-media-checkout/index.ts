@@ -80,8 +80,8 @@ Deno.serve(async (req: Request) => {
     const slug = String(body?.offer_slug ?? "");
     const offer = offers[slug as keyof typeof offers];
     if (!offer) return json(400, { error: "invalid_offer" }, origin);
-    const isAgency = slug === "agency-workspace" || slug === "agency-production-retainer";
-    if (isAgency && body?.recurring_consent !== true)
+    const requiresRecurringAuthorization = offer.interval === "monthly";
+    if (requiresRecurringAuthorization && body?.recurring_consent !== true)
       return json(400, { error: "recurring_consent_required" }, origin);
     if (isAgency) {
       const { data: encryptionKey, error: encryptionKeyError } = await admin.rpc("chatb2k_get_runtime_secret", { p_name: "PAYSTACK_AUTH_ENCRYPTION_KEY" });
@@ -107,7 +107,7 @@ Deno.serve(async (req: Request) => {
         .select("reference,status").eq("auth_user_id", authUserId).eq("offer_slug", slug)
         .in("status", ["authorization_pending", "refund_pending", "authorization_refund_failed", "trialing"]).limit(1).maybeSingle();
       if (existingCheckoutError) throw existingCheckoutError;
-      if (existingCheckout) return json(409, { error: "agency_subscription_already_pending", reference: existingCheckout.reference, status: existingCheckout.status }, origin);
+      if (existingCheckout) return json(409, { error: "recurring_subscription_already_pending", reference: existingCheckout.reference, status: existingCheckout.status }, origin);
     }
     const attributionKeys = ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid","ttclid"];
     const attribution = body?.attribution && typeof body.attribution === "object" && !Array.isArray(body.attribution)
@@ -139,13 +139,13 @@ Deno.serve(async (req: Request) => {
       }
     }
     const metadata = {
-      checkout_channel: isAgency ? "elite_agency_card_auth" : "elite_media_paystack",
+      checkout_channel: isAgency ? "elite_recurring_card_auth" : "elite_media_paystack",
       checkout_reference: reference, sku: `ELITE-${slug.toUpperCase()}`,
       authorization_amount_ngn: isAgency ? authorizationAmountNgn : null,
       authorization_amount_kobo: isAgency ? transactionAmountKobo : null,
       recurring_consent: isAgency,
       recurring_consent_at: isAgency ? new Date().toISOString() : null,
-      recurring_consent_version: isAgency ? "elite-agency-recurring-v1" : null,
+      recurring_consent_version: isAgency ? "elite-recurring-v2" : null,
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
       fx_source_updated_at: fx.updatedAt, paystack_plan_code: planCode, auth_user_id: authUserId,
