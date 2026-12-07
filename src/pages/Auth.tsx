@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Eye, EyeOff, Sparkles } from "lucide-react";
+import { getSafeEliteCheckoutReturnTo } from "@/lib/elite-checkout-return";
 
 const signUpSchema = z.object({
   email: z.string().trim().email().max(255),
@@ -29,6 +30,7 @@ const Auth = () => {
   const hasExplicitIntent = params.has("intent");
   const requestedIntent = params.get("intent") ?? "become-model";
   const interestIntent = (allowedIntents as readonly string[]).includes(requestedIntent) ? requestedIntent : "become-model";
+  const checkoutReturnTo = getSafeEliteCheckoutReturnTo(params.get("returnTo"));
   const intentLabels: Record<string, string> = {
     "start-earning": "Start earning as a creator",
     "earn-from-home": "Explore earning from home",
@@ -62,7 +64,7 @@ const Auth = () => {
   useEffect(() => {
     if (resetMode || !user || roles.length === 0) return;
     let cancelled = false;
-    let destination = interestIntent.startsWith("elite-") ? "/dashboard/elite-media" : (roles.includes("brand") ? "/dashboard/brand" : "/dashboard/model");
+    let destination = checkoutReturnTo ?? (interestIntent.startsWith("elite-") ? "/dashboard/elite-media" : (roles.includes("brand") ? "/dashboard/brand" : "/dashboard/model"));
 
     const continueSignedInUser = async () => {
       // An already-approved, currently entitled Elite Media request takes priority
@@ -101,7 +103,7 @@ const Auth = () => {
 
     void continueSignedInUser();
     return () => { cancelled = true; };
-  }, [user, roles, navigate, resetMode, interestIntent, hasExplicitIntent]);
+  }, [user, roles, navigate, resetMode, interestIntent, hasExplicitIntent, checkoutReturnTo]);
 
   const onSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,11 +114,15 @@ const Auth = () => {
     }
     setLoading(true);
     try {
+      const emailRedirect = new URL("/auth", window.location.origin);
+      emailRedirect.searchParams.set("role", parsed.data.role);
+      emailRedirect.searchParams.set("intent", interestIntent);
+      if (checkoutReturnTo) emailRedirect.searchParams.set("returnTo", checkoutReturnTo);
       const { data, error } = await supabase.auth.signUp({
         email: parsed.data.email,
         password: parsed.data.password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth?role=${parsed.data.role}&intent=${encodeURIComponent(interestIntent)}`,
+          emailRedirectTo: emailRedirect.toString(),
           data: { display_name: parsed.data.displayName, app_role: parsed.data.role, interest_intent: interestIntent },
         },
       });
