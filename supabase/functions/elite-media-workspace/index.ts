@@ -31,7 +31,7 @@ async function findPaidCheckout(userId: string, email: string, intent: string) {
   if (byUser.data) return byUser.data;
   const byEmail = await admin.from("elite_media_checkouts")
     .select("reference,offer_slug,status").eq("email", email).eq("offer_slug", offerSlug)
-    .in("status", ["paid", "active"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    .in("status", ["paid", "active", "trialing"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (byEmail.error) throw byEmail.error;
   return byEmail.data;
 }
