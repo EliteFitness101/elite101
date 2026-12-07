@@ -86,7 +86,7 @@ Deno.serve(async (req: Request) => {
     if (requiresRecurringAuthorization) {
       const { data: encryptionKey, error: encryptionKeyError } = await admin.rpc("chatb2k_get_runtime_secret", { p_name: "PAYSTACK_AUTH_ENCRYPTION_KEY" });
       if (encryptionKeyError || typeof encryptionKey !== "string" || !/^[0-9a-f]{64}$/i.test(encryptionKey))
-        return json(503, { error: "agency_card_authorization_not_configured" }, origin);
+        return json(503, { error: "recurring_card_authorization_not_configured" }, origin);
     }
     const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!bearer) return json(401, { error: "verified_account_required" }, origin);
