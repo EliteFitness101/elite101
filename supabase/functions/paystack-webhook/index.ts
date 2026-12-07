@@ -34,7 +34,7 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
-if((event.event==="charge.failed"||event.event==="refund.processed"||event.event==="refund.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"||event.event==="refund.processed"||event.event==="refund.failed"){
+if((event.event==="charge.failed"||event.event==="refund.processed"||event.event==="refund.pending"||event.event==="refund.processing"||event.event==="refund.failed"||event.event==="refund.needs-attention")&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"||event.event==="refund.processed"||event.event==="refund.failed"){
  const transactionReference=String(eliteData?.reference??eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
  if(transactionReference){
   const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata,paystack_subscription_code,subscription_email_token").eq("tokenization_reference",transactionReference).maybeSingle();
@@ -45,9 +45,9 @@ if((event.event==="charge.failed"||event.event==="refund.processed"||event.event
     await eliteAdmin.from("elite_agency_authorizations").update({status:"failed",metadata:{...(tokenRow.metadata??{}),charge_failed:true},updated_at:now}).eq("id",tokenRow.id).eq("status","pending");
     return json({received:true,agency_tokenization:"charge_failed"});
    }
-   const refundStatus=event.event==="refund.processed"?"processed":"failed";
+   const refundStatus=event.event==="refund.processed"?"processed":event.event==="refund.pending"?"pending":event.event==="refund.processing"?"processing":event.event==="refund.needs-attention"?"needs-attention":"failed";
    const patch:Record<string,unknown>={refund_status:refundStatus,updated_at:now};
-   if(refundStatus==="failed"){
+   if(refundStatus==="failed"||refundStatus==="needs-attention"){
     patch.status="manual_review";
     if(tokenRow.paystack_subscription_code&&tokenRow.subscription_email_token){
      const disableResponse=await fetch("https://api.paystack.co/subscription/disable",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({code:String(tokenRow.paystack_subscription_code),token:String(tokenRow.subscription_email_token)}),signal:AbortSignal.timeout(15000)});
@@ -87,7 +87,7 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
   const refundPayload=await refundResponse.json().catch(()=>null);
   if(!refundResponse.ok||refundPayload?.status!==true)throw new Error("agency_tokenization_refund_rejected");
   const refundReference=String(refundPayload?.data?.refund_reference??refundPayload?.data?.reference??"");
-  if(String(refundPayload?.data?.status??"").toLowerCase()==="failed"){
+  if(["failed","needs-attention"].includes(String(refundPayload?.data?.status??"").toLowerCase())){
    await eliteAdmin.from("elite_agency_authorizations").update({status:"manual_review",refund_status:"failed",refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),refund_failed:true},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
    return json({received:true,agency_tokenization:"refund_failed_manual_review"});
   }
