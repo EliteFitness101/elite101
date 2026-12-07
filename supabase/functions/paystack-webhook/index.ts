@@ -1,7 +1,9 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 async function hmacSha512(body:string,secret:string){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body));return Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,"0")).join("");}
+async function runtimeSecret(admin:any,name:string):Promise<string>{const {data,error}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:name});if(error||typeof data!=="string"||!data.trim())throw new Error("runtime_secret_unavailable:"+name);return data.trim();}
+async function encryptAuthorizationBundle(admin:any,bundle:Record<string,string>){const hex=await runtimeSecret(admin,"PAYSTACK_AUTH_ENCRYPTION_KEY");if(!/^[0-9a-f]{64}$/i.test(hex))throw new Error("authorization_encryption_key_invalid");const raw=new Uint8Array(hex.match(/.{2}/g)!.map((v)=>parseInt(v,16)));const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(bundle)));const b64=(v:Uint8Array)=>btoa(String.fromCharCode(...v));return{ciphertext:b64(new Uint8Array(encrypted)),iv:b64(iv)};}
+async function decryptAuthorizationBundle(admin:any,ciphertext:string,ivB64:string){const hex=await runtimeSecret(admin,"PAYSTACK_AUTH_ENCRYPTION_KEY");if(!/^[0-9a-f]{64}$/i.test(hex))throw new Error("authorization_encryption_key_invalid");const raw=new Uint8Array(hex.match(/.{2}/g)!.map((v)=>parseInt(v,16)));const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);const iv=Uint8Array.from(atob(ivB64),(c)=>c.charCodeAt(0));const bytes=Uint8Array.from(atob(ciphertext),(c)=>c.charCodeAt(0));const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,bytes);return JSON.parse(new TextDecoder().decode(plain)) as {authorization_code:string;subscription_email_token:string};}
 async function sha256(value:string){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}
 function constantTimeEqual(a:string,b:string){if(a.length!==b.length)return false;let mismatch=0;for(let i=0;i<a.length;i++)mismatch|=a.charCodeAt(i)^b.charCodeAt(i);return mismatch===0;}
 async function sendTikTokPurchase(args:{reference:string;email:string;ttclid?:string|null;amount:number;currency:string;sku:string;productName:string},pixelId:string){
@@ -34,6 +36,132 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
+if((event.event==="charge.failed"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization")||["refund.processed","refund.pending","refund.processing","refund.failed","refund.needs-attention"].includes(event.event)){
+ const transactionReference=String(eliteData?.reference??eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
+ if(transactionReference){
+  const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata,paystack_subscription_code,checkout_reference").eq("tokenization_reference",transactionReference).maybeSingle();
+  if(tokenLookupError)throw tokenLookupError;
+  if(tokenRow){
+   const now=new Date().toISOString();
+   if(event.event==="charge.failed"){
+    await eliteAdmin.from("elite_agency_authorizations").update({status:"failed",metadata:{...(tokenRow.metadata??{}),charge_failed:true},updated_at:now}).eq("id",tokenRow.id).eq("status","pending");
+    return json({received:true,agency_tokenization:"charge_failed"});
+   }
+   const refundStatus=event.event==="refund.processed"?"processed":event.event==="refund.pending"?"pending":event.event==="refund.processing"?"processing":event.event==="refund.needs-attention"?"needs-attention":"failed";
+   const patch:Record<string,unknown>={refund_status:refundStatus,updated_at:now};
+   if(refundStatus==="failed"||refundStatus==="needs-attention"){
+    patch.status="manual_review";
+    if(tokenRow.paystack_subscription_code&&tokenRow.checkout_reference){
+     const {data:secureRow,error:secureLookupError}=await eliteAdmin.from("elite_paystack_authorizations").select("authorization_ciphertext,authorization_iv").eq("checkout_reference",tokenRow.checkout_reference).maybeSingle();
+     if(secureLookupError)throw secureLookupError;
+     if(secureRow){
+      const bundle=await decryptAuthorizationBundle(eliteAdmin,String(secureRow.authorization_ciphertext),String(secureRow.authorization_iv));
+      const disableResponse=await fetch("https://api.paystack.co/subscription/disable",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({code:String(tokenRow.paystack_subscription_code),token:String(bundle.subscription_email_token)}),signal:AbortSignal.timeout(15000)});
+      const disablePayload=await disableResponse.json().catch(()=>null);
+      patch.metadata={...(tokenRow.metadata??{}),refund_failed:true,subscription_disable_accepted:disableResponse.ok&&disablePayload?.status===true};
+     }
+    }
+   }
+   await eliteAdmin.from("elite_agency_authorizations").update(patch).eq("id",tokenRow.id);
+   return json({received:true,agency_tokenization_refund:refundStatus});
+  }
+ }
+}
+if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"){
+ const tokenRef=String(eliteData?.reference??"").trim();
+ const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("*").eq("tokenization_reference",tokenRef).maybeSingle();
+ if(tokenLookupError)throw tokenLookupError;
+ if(!tokenRow)return json({error:"Agency tokenization context not found"},404);
+ if(tokenRow.status!=="pending")return json({received:true,agency_tokenization:"already_processed",status:tokenRow.status});
+ const {data:claimed,error:claimError}=await eliteAdmin.from("elite_agency_authorizations").update({status:"processing",updated_at:new Date().toISOString()}).eq("id",tokenRow.id).eq("status","pending").select("id").maybeSingle();
+ if(claimError)throw claimError;
+ if(!claimed)return json({received:true,agency_tokenization:"duplicate"});
+ try{
+  const verificationResponse=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(tokenRef),{headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(15000)});
+  const verification=await verificationResponse.json().catch(()=>null);
+  const verified=verification?.data;
+  const verifiedMetadata=verified?.metadata??{};
+  const valid=verificationResponse.ok&&verification?.status===true&&verified?.status==="success"&&
+   Number(verified?.amount)===Number(tokenRow.tokenization_amount_kobo)&&verified?.currency==="NGN"&&
+   String(verified?.customer?.email??"").trim().toLowerCase()===String(tokenRow.email).trim().toLowerCase()&&
+   String(verifiedMetadata?.checkout_reference??"")===String(tokenRow.checkout_reference)&&
+   String(verifiedMetadata?.auth_user_id??"")===String(tokenRow.user_id)&&
+   String(verifiedMetadata?.paystack_plan_code??"")===String(tokenRow.paystack_plan_code);
+  if(!valid)throw new Error("agency_tokenization_verification_mismatch");
+  const authorization=verified?.authorization??{};
+  const customer=verified?.customer??{};
+  const refundResponse=await fetch("https://api.paystack.co/refund",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({transaction:tokenRef,amount:Number(tokenRow.tokenization_amount_kobo)}),signal:AbortSignal.timeout(15000)});
+  const refundPayload=await refundResponse.json().catch(()=>null);
+  if(!refundResponse.ok||refundPayload?.status!==true)throw new Error("agency_tokenization_refund_rejected");
+  const refundReference=String(refundPayload?.data?.refund_reference??refundPayload?.data?.reference??"");
+  if(["failed","needs-attention"].includes(String(refundPayload?.data?.status??"").toLowerCase())){
+   await eliteAdmin.from("elite_agency_authorizations").update({status:"manual_review",refund_status:"failed",refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),refund_failed:true},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+   return json({received:true,agency_tokenization:"refund_failed_manual_review"});
+  }
+  const secureBundle=await encryptAuthorizationBundle(eliteAdmin,{authorization_code:String(authorization?.authorization_code??""),subscription_email_token:""});
+  const secureInsert=await eliteAdmin.from("elite_paystack_authorizations").upsert({
+   checkout_reference:tokenRow.checkout_reference,customer_email:tokenRow.email,
+   authorization_ciphertext:secureBundle.ciphertext,authorization_iv:secureBundle.iv,encryption_key_version:"v1",
+   reusable:authorization?.reusable===true,card_type:authorization?.card_type??null,last4:authorization?.last4??null,
+   exp_month:authorization?.exp_month??null,exp_year:authorization?.exp_year??null,bank:authorization?.bank??null,
+   country_code:authorization?.country_code??null,signature_hash:authorization?.signature?await sha256(String(authorization.signature)):null,
+   verification_transaction_reference:tokenRef,refund_reference:refundReference||null,
+   refund_status:String(refundPayload?.data?.status??"pending"),subscription_status:"pending",
+   recurring_consent_at:new Date().toISOString(),recurring_consent_version:"agency-tokenization-v1",
+   verified_at:verified?.paid_at??new Date().toISOString(),user_id:tokenRow.user_id,offer_slug:tokenRow.offer_slug,
+   paystack_plan_code:tokenRow.paystack_plan_code,paystack_customer_code:customer?.customer_code?String(customer.customer_code):null
+  },{onConflict:"checkout_reference"});
+  if(secureInsert.error)throw secureInsert.error;
+  const {error:refundPersistError}=await eliteAdmin.from("elite_agency_authorizations").update({
+   status:"refund_pending",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
+   paystack_customer_code:customer?.customer_code?String(customer.customer_code):null,
+   metadata:{...(tokenRow.metadata??{}),authorization_reusable:authorization?.reusable===true}
+  ,updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+  if(refundPersistError)throw refundPersistError;
+  if(authorization?.reusable!==true||!authorization?.authorization_code||!customer?.customer_code){
+   await eliteAdmin.from("elite_agency_authorizations").update({status:"authorization_failed_refunded",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),authorization_reusable:false},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+   return json({received:true,agency_tokenization:"refunded_authorization_not_reusable"});
+  }
+  const startAt=new Date(new Date(verified?.paid_at??Date.now()).getTime()+7*24*60*60*1000);
+  const subscriptionResponse=await fetch("https://api.paystack.co/subscription",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({customer:String(customer.customer_code),plan:String(tokenRow.paystack_plan_code),authorization:String(authorization.authorization_code),start_date:startAt.toISOString()}),signal:AbortSignal.timeout(15000)});
+  const subscriptionPayload=await subscriptionResponse.json().catch(()=>null);
+  if(!subscriptionResponse.ok||subscriptionPayload?.status!==true||!subscriptionPayload?.data?.subscription_code||!subscriptionPayload?.data?.email_token)
+   throw new Error("agency_subscription_schedule_rejected_after_refund");
+  const subscriptionCode=String(subscriptionPayload.data.subscription_code);
+  const scheduledBundle=await encryptAuthorizationBundle(eliteAdmin,{authorization_code:String(authorization.authorization_code),subscription_email_token:String(subscriptionPayload.data.email_token)});
+  const {error:secureScheduleError}=await eliteAdmin.from("elite_paystack_authorizations").update({
+   authorization_ciphertext:scheduledBundle.ciphertext,authorization_iv:scheduledBundle.iv,
+   paystack_subscription_code:subscriptionCode,paystack_customer_code:String(customer.customer_code),
+   subscription_status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),
+   refund_reference:refundReference||null,updated_at:new Date().toISOString()
+  }).eq("checkout_reference",tokenRow.checkout_reference);
+  if(secureScheduleError)throw secureScheduleError;
+  const now=new Date().toISOString();
+  const {error:tokenUpdateError}=await eliteAdmin.from("elite_agency_authorizations").update({
+   status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
+   paystack_customer_code:String(customer.customer_code),
+   paystack_subscription_code:subscriptionCode,subscription_start_at:startAt.toISOString(),
+   metadata:{...(tokenRow.metadata??{}),authorization_reusable:true,tokenization_paid_at:verified?.paid_at??now,refund_response_status:refundPayload?.data?.status??null}
+  ,updated_at:now}).eq("id",tokenRow.id);
+  if(tokenUpdateError)throw tokenUpdateError;
+  const {data:checkout,error:checkoutLookupError}=await eliteAdmin.from("elite_media_checkouts").select("metadata").eq("reference",tokenRow.checkout_reference).maybeSingle();
+  if(checkoutLookupError)throw checkoutLookupError;
+  const {error:checkoutUpdateError}=await eliteAdmin.from("elite_media_checkouts").update({
+   paystack_subscription_code:subscriptionCode,status:"pending",
+   metadata:{...(checkout?.metadata??{}),paystack_subscription_code:subscriptionCode,subscription_status:"pending",subscription_start_at:startAt.toISOString(),tokenization_reference:tokenRef,tokenization_refund_reference:refundReference||null}
+  ,updated_at:now}).eq("reference",tokenRow.checkout_reference);
+  if(checkoutUpdateError)throw checkoutUpdateError;
+  const {data:subscriber,error:subscriberLookupError}=await eliteAdmin.from("resoflex_subscribers").select("metadata").eq("reference",tokenRow.checkout_reference).maybeSingle();
+  if(subscriberLookupError)throw subscriberLookupError;
+  const {error:subscriberUpdateError}=await eliteAdmin.from("resoflex_subscribers").update({metadata:{...(subscriber?.metadata??{}),paystack_subscription_code:subscriptionCode,subscription_status:"pending",subscription_start_at:startAt.toISOString()},updated_at:now}).eq("reference",tokenRow.checkout_reference);
+  if(subscriberUpdateError)throw subscriberUpdateError;
+  return json({received:true,agency_tokenization:"refund_initiated_subscription_scheduled",subscription_start_at:startAt.toISOString()});
+ }catch(tokenizationError){
+  console.error("Agency tokenization processing requires reconciliation",{reference:tokenRef,error:String(tokenizationError)});
+  await eliteAdmin.from("elite_agency_authorizations").update({status:"manual_review",metadata:{...(tokenRow.metadata??{}),processing_error:String(tokenizationError)},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+  return json({error:"Agency authorization requires manual reconciliation"},500);
+ }
+}
 if(event.event==="subscription.create"){
  if(eliteSubscriptionCode&&elitePlanCode&&eliteEmail){
   let checkoutReference=String(eliteData?.reference??eliteData?.metadata?.checkout_reference??"").trim();
@@ -75,7 +203,7 @@ if(event.event==="subscription.create"){
 }
 if(event.event==="subscription.disable"||event.event==="subscription.not_renew"||event.event==="invoice.payment_failed"){
  const status=event.event==="subscription.disable"?"cancelled":event.event==="subscription.not_renew"?"non_renewing":"past_due";
- if(eliteSubscriptionCode){const {data:c,error}=await eliteAdmin.from("elite_media_checkouts").select("reference,metadata,auth_user_id,offer_slug").eq("paystack_subscription_code",eliteSubscriptionCode).maybeSingle();if(error)throw error;if(c){const now=new Date().toISOString();const {error:updateError}=await eliteAdmin.from("elite_media_checkouts").update({status,metadata:{...(c.metadata??{}),subscription_status:status},updated_at:now}).eq("reference",c.reference);if(updateError)throw updateError;const {data:s,error:subscriberLookupError}=await eliteAdmin.from("resoflex_subscribers").select("user_id").eq("reference",c.reference).maybeSingle();if(subscriberLookupError)throw subscriberLookupError;await syncEliteRequest(c.auth_user_id??s?.user_id??null,c.offer_slug,status,c.reference);}}
+ if(eliteSubscriptionCode){const {data:c,error}=await eliteAdmin.from("elite_media_checkouts").select("reference,metadata,auth_user_id,offer_slug").eq("paystack_subscription_code",eliteSubscriptionCode).maybeSingle();if(error)throw error;if(c){const now=new Date().toISOString();const {error:updateError}=await eliteAdmin.from("elite_media_checkouts").update({status,metadata:{...(c.metadata??{}),subscription_status:status},updated_at:now}).eq("reference",c.reference);if(updateError)throw updateError;await eliteAdmin.from("elite_agency_authorizations").update({status,updated_at:now}).eq("paystack_subscription_code",eliteSubscriptionCode);const {data:s,error:subscriberLookupError}=await eliteAdmin.from("resoflex_subscribers").select("user_id").eq("reference",c.reference).maybeSingle();if(subscriberLookupError)throw subscriberLookupError;await syncEliteRequest(c.auth_user_id??s?.user_id??null,c.offer_slug,status,c.reference);}}
  return json({received:true,elite_subscription_status:status});
 }
 if(event.event==="charge.success"&&typeof eliteData?.reference==="string"){
@@ -134,4 +262,4 @@ if(!existingConversion){
 const {data:pixelIdFromVault}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"TIKTOK_PIXEL_ID"});
 const tiktokPixelId=Deno.env.get("TIKTOK_PIXEL_ID")??String(pixelIdFromVault??"");
 const tiktokResult=marketingConsent?await sendTikTokPurchase({reference,email,ttclid:typeof metadata.ttclid==="string"?metadata.ttclid:null,amount:receivedKobo/100,currency:String(data.currency??"NGN"),sku:String(subscriber.product_id??""),productName:String(subscriber.product_name??"")},tiktokPixelId):{sent:true,skipped:true,reason:"marketing_consent_not_granted"};
-if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:tiktokResult.payload??{},status:"pending",attempts:0,last_error:String(tiktokResult.reason??"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError)console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});
+if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:('payload' in tiktokResult ? tiktokResult.payload : {}),status:"pending",attempts:0,last_error:String(tiktokResult.reason??"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError)console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});

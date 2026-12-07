@@ -41,6 +41,12 @@ jobs:
         run: npm ci
       - name: Lint changed production paths
         run: npx eslint src/components/ChatB2KConcierge.tsx src/test/chatb2k-concierge-owner-isolation.test.tsx supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts src/pages/Auth.tsx src/pages/EliteCheckout.tsx src/pages/Monetization.tsx src/lib/elite-checkout-return.ts src/test/elite-checkout-return.test.ts
+      - name: Set up Deno for Edge Function type-checking
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check agency tokenization and Paystack webhook
+        run: deno check --node-modules-dir=manual supabase/functions/elite-agency-tokenization/index.ts supabase/functions/paystack-webhook/index.ts
       - name: Unit tests
         run: npm run test
       - name: Production build
