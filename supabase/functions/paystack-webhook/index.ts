@@ -131,12 +131,13 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
     if(checkout.status!=="authorization_pending")return {status:200,body:{received:true,ignored:true}};
     const now=new Date().toISOString();
-    const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
+    const {data:updatedCheckout,error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
       status:"authorization_failed",
       metadata:{...(checkout.metadata??{}),authorization_failed_at:now,authorization_failure_reference:reference},
       updated_at:now
-    }).eq("reference",checkoutReference).eq("status","authorization_pending");
+    }).eq("reference",checkoutReference).eq("status","authorization_pending").select("reference").maybeSingle();
     if(checkoutUpdateError)throw checkoutUpdateError;
+    if(!updatedCheckout)return {status:200,body:{received:true,ignored:true}};
     const {error:subscriberUpdateError}=await admin.from("resoflex_subscribers")
       .update({payment_status:"failed",updated_at:now}).eq("reference",checkoutReference);
     if(subscriberUpdateError)throw subscriberUpdateError;
