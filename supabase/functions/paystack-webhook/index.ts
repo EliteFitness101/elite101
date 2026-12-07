@@ -34,6 +34,25 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
+if((event.event==="charge.failed"||event.event==="refund.processed"||event.event==="refund.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"||event.event==="refund.processed"||event.event==="refund.failed"){
+ const transactionReference=String(eliteData?.reference??eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
+ if(transactionReference){
+  const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata").eq("tokenization_reference",transactionReference).maybeSingle();
+  if(tokenLookupError)throw tokenLookupError;
+  if(tokenRow){
+   const now=new Date().toISOString();
+   if(event.event==="charge.failed"){
+    await eliteAdmin.from("elite_agency_authorizations").update({status:"failed",metadata:{...(tokenRow.metadata??{}),charge_failed:true},updated_at:now}).eq("id",tokenRow.id).eq("status","pending");
+    return json({received:true,agency_tokenization:"charge_failed"});
+   }
+   const refundStatus=event.event==="refund.processed"?"processed":"failed";
+   const patch:Record<string,unknown>={refund_status:refundStatus,updated_at:now};
+   if(refundStatus==="failed")patch.status="manual_review";
+   await eliteAdmin.from("elite_agency_authorizations").update(patch).eq("id",tokenRow.id);
+   return json({received:true,agency_tokenization_refund:refundStatus});
+  }
+ }
+}
 if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"){
  const tokenRef=String(eliteData?.reference??"").trim();
  const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("*").eq("tokenization_reference",tokenRef).maybeSingle();
