@@ -19,6 +19,226 @@ async function sendTikTokPurchase(args:{reference:string;email:string;ttclid?:st
     console.info("TikTok Events API accepted Purchase",{httpStatus:response.status,code:parsed.code,requestId:parsed.request_id??null,eventId,reference:args.reference});return{sent:true,eventId};
   }catch(error){console.error("TikTok Events API request failed",{reference:args.reference,error:String(error)});return{sent:false,reason:"request_failed",payload};}
 }
+
+function agencyFromHex(value:string){
+  if(!/^[0-9a-f]{64}$/i.test(value))throw new Error("invalid_encryption_key");
+  return new Uint8Array(value.match(/.{2}/g)!.map(v=>parseInt(v,16)));
+}
+function agencyToBase64(value:Uint8Array){
+  let binary="";for(const byte of value)binary+=String.fromCharCode(byte);return btoa(binary);
+}
+function agencyFromBase64(value:string){return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}
+async function agencyEncryptionKey(admin:any){
+  const {data,error}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"PAYSTACK_AUTH_ENCRYPTION_KEY"});
+  if(error||typeof data!=="string"||!data)throw new Error("authorization_encryption_key_unavailable");
+  return crypto.subtle.importKey("raw",agencyFromHex(data),"AES-GCM",false,["encrypt","decrypt"]);
+}
+async function agencyEncryptAuthorization(code:string,admin:any){
+  const key=await agencyEncryptionKey(admin),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(code));
+  return {authorization_ciphertext:agencyToBase64(new Uint8Array(ciphertext)),authorization_iv:agencyToBase64(iv)};
+}
+async function agencyDecryptAuthorization(ciphertext:string,iv:string,admin:any){
+  const key=await agencyEncryptionKey(admin);
+  const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:agencyFromBase64(iv)},key,agencyFromBase64(ciphertext));
+  return new TextDecoder().decode(clear);
+}
+async function agencyPaystack(path:string,method:string,body?:unknown){
+  const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";
+  if(!secret.startsWith("sk_live_"))throw new Error("live_paystack_not_configured");
+  const response=await fetch("https://api.paystack.co"+path,{
+    method,headers:{authorization:"Bearer "+secret,"content-type":"application/json"},
+    body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(20000)
+  });
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok||payload?.status!==true){
+    console.error("Paystack agency lifecycle request rejected",{path,status:response.status,message:payload?.message??null});
+    throw new Error("paystack_request_failed");
+  }
+  return payload.data;
+}
+async function agencyCreateSubscriptionForRefundedAuthorization(row:any,admin:any){
+  if(row.reusable!==true){
+    const {error}=await admin.from("elite_paystack_authorizations").update({subscription_status:"failed",updated_at:new Date().toISOString()}).eq("id",row.id);
+    if(error)throw error;
+    return {subscription_created:false,authorization_usable:false};
+  }
+  const {data:claim,error:claimError}=await admin.from("elite_paystack_authorizations")
+    .update({subscription_status:"creating",updated_at:new Date().toISOString()})
+    .eq("id",row.id).eq("refund_status","processed").eq("subscription_status","pending")
+    .select("id,checkout_reference,customer_email,authorization_ciphertext,authorization_iv").maybeSingle();
+  if(claimError)throw claimError;
+  if(!claim)return {skipped:true};
+  try{
+    const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
+      .select("reference,email,offer_slug,offer_name,amount_ngn,paystack_plan_code,auth_user_id,metadata")
+      .eq("reference",claim.checkout_reference).maybeSingle();
+    if(checkoutError||!checkout?.paystack_plan_code)throw new Error("agency_checkout_plan_missing");
+    const authorizationCode=await agencyDecryptAuthorization(claim.authorization_ciphertext,claim.authorization_iv,admin);
+    const trialStartedAt=new Date(),firstChargeAt=new Date(trialStartedAt.getTime()+7*24*60*60*1000);
+    const subscription=await agencyPaystack("/subscription","POST",{
+      customer:claim.customer_email,plan:checkout.paystack_plan_code,authorization:authorizationCode,start_date:firstChargeAt.toISOString()
+    });
+    const subscriptionCode=String(subscription?.subscription_code??"");
+    if(!subscriptionCode)throw new Error("paystack_subscription_code_missing");
+    const now=new Date().toISOString();
+    const {error:authUpdateError}=await admin.from("elite_paystack_authorizations").update({
+      subscription_code:subscriptionCode,subscription_status:"active",
+      trial_started_at:trialStartedAt.toISOString(),trial_ends_at:firstChargeAt.toISOString(),
+      first_charge_at:firstChargeAt.toISOString(),updated_at:now
+    }).eq("id",claim.id);
+    if(authUpdateError)throw authUpdateError;
+    const checkoutMetadata={...(checkout.metadata??{}),authorization_refunded:true,
+      trial_started_at:trialStartedAt.toISOString(),trial_ends_at:firstChargeAt.toISOString(),
+      first_charge_at:firstChargeAt.toISOString(),paystack_subscription_code:subscriptionCode,subscription_status:"trialing"};
+    const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
+      status:"trialing",paystack_subscription_code:subscriptionCode,metadata:checkoutMetadata,updated_at:now
+    }).eq("reference",checkout.reference);
+    if(checkoutUpdateError)throw checkoutUpdateError;
+    const {data:subscriber,error:subscriberLookupError}=await admin.from("resoflex_subscribers")
+      .select("id,metadata,user_id").eq("reference",checkout.reference).maybeSingle();
+    if(subscriberLookupError)throw subscriberLookupError;
+    if(subscriber){
+      const {error}=await admin.from("resoflex_subscribers").update({metadata:{...(subscriber.metadata??{}),
+        paystack_subscription_code:subscriptionCode,subscription_status:"trialing",
+        trial_started_at:trialStartedAt.toISOString(),trial_ends_at:firstChargeAt.toISOString()},updated_at:now}).eq("id",subscriber.id);
+      if(error)throw error;
+    }
+    const userId=checkout.auth_user_id??subscriber?.user_id;
+    if(userId){
+      const {error}=await admin.from("elite_media_requests").update({
+        status:"in_progress",subscription_status:"trialing",
+        trial_starts_at:trialStartedAt.toISOString(),trial_ends_at:firstChargeAt.toISOString(),
+        subscription_plan:checkout.offer_slug,billing_reference:checkout.reference,updated_at:now
+      }).eq("user_id",userId).eq("intent","elite-"+checkout.offer_slug).in("status",["pending","approved","in_progress"]);
+      if(error)throw error;
+    }
+    return {subscription_created:true,trial_started_at:trialStartedAt.toISOString(),first_charge_at:firstChargeAt.toISOString()};
+  }catch(error){
+    await admin.from("elite_paystack_authorizations").update({subscription_status:"pending",updated_at:new Date().toISOString()}).eq("id",claim.id);
+    throw error;
+  }
+}
+async function handleAgencyAuthorizationEvent(event:any,admin:any){
+  const data=event?.data??{};
+  if(event?.event==="charge.success"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+    const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
+    const email=String(data.customer?.email??"").trim().toLowerCase();
+    const expectedAmount=Number(data.metadata?.authorization_amount_kobo);
+    if(!reference||!checkoutReference||!email||data.status!=="success"||data.currency!=="NGN"||
+       !Number.isSafeInteger(expectedAmount)||expectedAmount<5000||Number(data.amount)!==expectedAmount)
+      return {status:422,body:{error:"authorization_charge_mismatch"}};
+    const verified=await agencyPaystack("/transaction/verify/"+encodeURIComponent(reference),"GET");
+    if(verified?.status!=="success"||String(verified?.reference??"")!==reference||verified?.currency!=="NGN"||
+       Number(verified?.amount)!==expectedAmount||String(verified?.customer?.email??"").trim().toLowerCase()!==email)
+      return {status:422,body:{error:"authorization_charge_verification_mismatch"}};
+    const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
+      .select("reference,email,offer_slug,status,metadata").eq("reference",checkoutReference).maybeSingle();
+    if(checkoutError)throw checkoutError;
+    if(!checkout||checkout.email!==email||!String(checkout.offer_slug).startsWith("agency-")||
+       checkout.metadata?.recurring_consent!==true||checkout.metadata?.recurring_consent_version!=="elite-agency-recurring-v1")
+      return {status:404,body:{error:"agency_checkout_not_found_or_consent_missing"}};
+    const reusable=verified.authorization?.reusable===true&&Boolean(verified.authorization?.authorization_code);
+    const encrypted=await agencyEncryptAuthorization(reusable?String(verified.authorization.authorization_code):"",admin);
+    const now=new Date().toISOString();
+    const {error:insertError}=await admin.from("elite_paystack_authorizations").upsert({
+      checkout_reference:checkoutReference,customer_email:email,...encrypted,reusable,
+      card_type:verified.authorization?.card_type??null,last4:verified.authorization?.last4??null,
+      exp_month:verified.authorization?.exp_month??null,exp_year:verified.authorization?.exp_year??null,
+      bank:verified.authorization?.bank??null,country_code:verified.authorization?.country_code??null,
+      signature_hash:verified.authorization?.signature?await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(verified.authorization.signature))).then(d=>Array.from(new Uint8Array(d)).map(b=>b.toString(16).padStart(2,"0")).join("")):null,
+      verification_transaction_reference:reference,refund_status:"pending",
+      subscription_status:reusable?"pending":"failed",
+      recurring_consent_at:checkout.metadata?.recurring_consent_at??now,
+      recurring_consent_version:"elite-agency-recurring-v1",verified_at:now,updated_at:now
+    },{onConflict:"checkout_reference",ignoreDuplicates:true});
+    if(insertError)throw insertError;
+    const {data:authorizationRow,error:authorizationLookupError}=await admin.from("elite_paystack_authorizations")
+      .select("id,refund_reference,refund_status").eq("checkout_reference",checkoutReference).maybeSingle();
+    if(authorizationLookupError||!authorizationRow)throw new Error("agency_authorization_record_missing");
+    if(authorizationRow.refund_reference||["processing","processed"].includes(String(authorizationRow.refund_status)))
+      return {status:200,body:{received:true,duplicate:true,refund_status:authorizationRow.refund_status}};
+    const {data:refundClaim,error:refundClaimError}=await admin.from("elite_paystack_authorizations")
+      .update({refund_status:"processing",updated_at:new Date().toISOString()})
+      .eq("id",authorizationRow.id).eq("refund_status","pending").is("refund_reference",null).select("id").maybeSingle();
+    if(refundClaimError)throw refundClaimError;
+    if(!refundClaim)return {status:200,body:{received:true,duplicate:true,refund_status:"processing"}};
+    let refund:any;
+    try{
+      refund=await agencyPaystack("/refund","POST",{transaction:reference,amount:expectedAmount,
+        customer_note:"Elite NG refundable card authorization verification",merchant_note:"Agency recurring authorization verification"});
+    }catch(error){
+      await admin.from("elite_paystack_authorizations").update({refund_status:"pending",updated_at:new Date().toISOString()}).eq("id",authorizationRow.id);
+      throw error;
+    }
+    const refundReference=String(refund?.refund_reference??refund?.id??refund?.reference??"");
+    const refundState=String(refund?.status??"processing").toLowerCase();
+    const {error:authUpdateError}=await admin.from("elite_paystack_authorizations").update({
+      refund_reference:refundReference||null,
+      refund_status:refundReference&&["pending","processing","processed","failed"].includes(refundState)?refundState:"processing",
+      updated_at:new Date().toISOString()
+    }).eq("id",authorizationRow.id);
+    if(authUpdateError)throw authUpdateError;
+    const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
+      status:"refund_pending",
+      metadata:{...(checkout.metadata??{}),authorization_transaction_reference:reference,
+        authorization_amount_ngn:expectedAmount/100,refund_reference:refundReference||null},
+      updated_at:new Date().toISOString()
+    }).eq("reference",checkoutReference);
+    if(checkoutUpdateError)throw checkoutUpdateError;
+    const {error:paymentUpdateError}=await admin.from("payments").update({
+      status:"success",paid_at:verified.paid_at??new Date().toISOString(),
+      gateway_response:verified.gateway_response??null,
+      metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,refund_pending:true}
+    }).eq("paystack_ref",reference);
+    if(paymentUpdateError)throw paymentUpdateError;
+    return {status:200,body:{received:true,refund_status:refund?.status??"processing",reusable_authorization:reusable}};
+  }
+  if(typeof event?.event==="string"&&event.event.startsWith("refund.")){
+    const transactionReference=String(data.transaction_reference??"");
+    if(!transactionReference)return {status:200,body:{received:true,ignored:true}};
+    const {data:auth,error:authError}=await admin.from("elite_paystack_authorizations")
+      .select("*").eq("verification_transaction_reference",transactionReference).maybeSingle();
+    if(authError)throw authError;
+    if(!auth)return {status:200,body:{received:true,ignored:true}};
+    const refundStatus=String(data.status??event.event.slice("refund.".length)).toLowerCase();
+    if(["pending","processing","processed","failed"].includes(refundStatus)){
+      const {error}=await admin.from("elite_paystack_authorizations").update({
+        refund_status:refundStatus,refund_reference:data.refund_reference??auth.refund_reference,updated_at:new Date().toISOString()
+      }).eq("id",auth.id);
+      if(error)throw error;
+    }
+    if(refundStatus==="processed"){
+      const result=await agencyCreateSubscriptionForRefundedAuthorization({...auth,refund_status:"processed"},admin);
+      const {data:freshAuth,error:freshAuthError}=await admin.from("elite_paystack_authorizations")
+        .select("subscription_status").eq("id",auth.id).maybeSingle();
+      if(freshAuthError)throw freshAuthError;
+      const {error:checkoutError}=await admin.from("elite_media_checkouts").update({
+        status:freshAuth?.subscription_status==="active"?"trialing":freshAuth?.subscription_status==="failed"?"authorization_failed":"refund_processed",
+        updated_at:new Date().toISOString()
+      }).eq("reference",auth.checkout_reference);
+      if(checkoutError)throw checkoutError;
+      const {error:paymentError}=await admin.from("payments").update({
+        status:"refunded",reconciled:true,reconciled_at:new Date().toISOString(),
+        metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:auth.checkout_reference,refund_status:"processed"}
+      }).eq("paystack_ref",transactionReference);
+      if(paymentError)throw paymentError;
+      return {status:200,body:{received:true,refund_status:"processed",...result}};
+    }
+    if(refundStatus==="failed"||refundStatus==="needs-attention"){
+      const {error:checkoutError}=await admin.from("elite_media_checkouts")
+        .update({status:"authorization_refund_failed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
+      if(checkoutError)throw checkoutError;
+      const {error:paymentError}=await admin.from("payments").update({
+        status:"refund_failed",metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:auth.checkout_reference,refund_status:refundStatus}
+      }).eq("paystack_ref",transactionReference);
+      if(paymentError)throw paymentError;
+    }
+    return {status:200,body:{received:true,refund_status:refundStatus}};
+  }
+  return {status:200,body:{received:true,ignored:true}};
+}
+
 Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response(null,{status:204});if(req.method!=="POST")return json({error:"Method not allowed"},405);const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-signature")??"";const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";if(!secret||!secret.startsWith("sk_live_"))return json({error:"Production Paystack live secret is required"},500);const expected=await hmacSha512(bodyText,secret);if(!constantTimeEqual(signature,expected))return json({error:"Invalid signature"},401);const event=JSON.parse(bodyText);
 const eliteAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false}});
 const eliteData=event?.data??{};
@@ -26,9 +246,8 @@ const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subs
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
 if((event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
- const internalResponse=await fetch((Deno.env.get("SUPABASE_URL")??"")+"/functions/v1/elite-agency-authorization-webhook",{method:"POST",headers:{"Authorization":"Bearer "+(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??""),"Content-Type":"application/json"},body:bodyText,signal:AbortSignal.timeout(25000)});
- const internalBody=await internalResponse.json().catch(()=>({error:"agency_lifecycle_response_invalid"}));
- return json(internalBody,internalResponse.status);
+ const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
+ return json(agencyResult.body,agencyResult.status);
 }
 const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,reference:string)=>{
  if(!userId||!offerSlug)return;
