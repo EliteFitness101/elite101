@@ -57,6 +57,13 @@ function sameSecret(a: string, b: string) {
   return result === 0;
 }
 async function createSubscriptionForRefundedAuthorization(row: any) {
+  if (row.reusable !== true) {
+    const { error } = await admin.from("elite_paystack_authorizations").update({
+      subscription_status: "failed", updated_at: new Date().toISOString(),
+    }).eq("id", row.id);
+    if (error) throw error;
+    return { subscription_created: false, authorization_usable: false };
+  }
   const { data: claim, error: claimError } = await admin.from("elite_paystack_authorizations")
     .update({ subscription_status: "creating", updated_at: new Date().toISOString() })
     .eq("id", row.id).eq("refund_status", "processed").eq("subscription_status", "pending")
@@ -122,6 +129,7 @@ async function createSubscriptionForRefundedAuthorization(row: any) {
     if (checkout.auth_user_id ?? subscriber?.user_id) {
       const { error: requestError } = await admin.from("elite_media_requests").update({
         status: "in_progress", subscription_status: "trialing",
+        trial_starts_at: trialStartedAt.toISOString(), trial_ends_at: firstChargeAt.toISOString(),
         subscription_plan: checkout.offer_slug, billing_reference: checkout.reference, updated_at: now,
       }).eq("user_id", checkout.auth_user_id ?? subscriber.user_id)
         .eq("intent", "elite-" + checkout.offer_slug).in("status", ["pending", "approved", "in_progress"]);
@@ -152,8 +160,7 @@ Deno.serve(async (req: Request) => {
       }
       const verified = await paystack("/transaction/verify/" + encodeURIComponent(reference), "GET");
       if (verified?.status !== "success" || verified?.currency !== "NGN" || Number(verified?.amount) !== expectedAmount ||
-          String(verified?.customer?.email ?? "").trim().toLowerCase() !== email ||
-          verified?.authorization?.reusable !== true || !verified?.authorization?.authorization_code) {
+          String(verified?.customer?.email ?? "").trim().toLowerCase() !== email) {
         return reply(422, { error: "reusable_authorization_not_verified" });
       }
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
@@ -162,13 +169,14 @@ Deno.serve(async (req: Request) => {
       if (!checkout || checkout.email !== email || !String(checkout.offer_slug).startsWith("agency-")) {
         return reply(404, { error: "agency_checkout_not_found" });
       }
-      const encrypted = await encryptAuthorization(String(verified.authorization.authorization_code));
+      const reusable = verified.authorization?.reusable === true && Boolean(verified.authorization?.authorization_code);
+      const encrypted = await encryptAuthorization(reusable ? String(verified.authorization.authorization_code) : "");
       const now = new Date().toISOString();
       const { error: insertError } = await admin.from("elite_paystack_authorizations").upsert({
         checkout_reference: checkoutReference,
         customer_email: email,
         ...encrypted,
-        reusable: true,
+        reusable,
         card_type: verified.authorization.card_type ?? null,
         last4: verified.authorization.last4 ?? null,
         exp_month: verified.authorization.exp_month ?? null,
@@ -178,7 +186,7 @@ Deno.serve(async (req: Request) => {
         signature_hash: verified.authorization.signature ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(verified.authorization.signature))).then((d) => Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("")) : null,
         verification_transaction_reference: reference,
         refund_status: "pending",
-        subscription_status: "pending",
+        subscription_status: reusable ? "pending" : "failed",
         recurring_consent_at: checkout.metadata?.recurring_consent_at ?? now,
         recurring_consent_version: "elite-agency-recurring-v1",
         verified_at: now,
@@ -252,7 +260,7 @@ Deno.serve(async (req: Request) => {
           .select("subscription_status").eq("id", auth.id).maybeSingle();
         if (freshAuthError) throw freshAuthError;
         const { error: checkoutError } = await admin.from("elite_media_checkouts").update({
-          status: freshAuth?.subscription_status === "active" ? "trialing" : "refund_processed",
+          status: freshAuth?.subscription_status === "active" ? "trialing" : freshAuth?.subscription_status === "failed" ? "authorization_failed" : "refund_processed",
           updated_at: new Date().toISOString(),
         }).eq("reference", auth.checkout_reference);
         if (checkoutError) throw checkoutError;
