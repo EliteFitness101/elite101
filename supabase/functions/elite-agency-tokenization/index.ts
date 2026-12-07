@@ -66,6 +66,11 @@ Deno.serve(async (req: Request) => {
     if (!offer) return json(400, { error: "invalid_offer" }, origin);
     if (body?.recurring_consent !== true || body?.tokenization_consent !== true)
       return json(400, { error: "explicit_billing_and_refund_consent_required" }, origin);
+    const { data: existingAuthorization, error: existingAuthorizationError } = await admin.from("elite_agency_authorizations")
+      .select("tokenization_reference,status").eq("user_id", user.id).eq("offer_slug", slug)
+      .in("status", ["pending", "processing", "refund_pending", "scheduled"]).limit(1).maybeSingle();
+    if (existingAuthorizationError) throw existingAuthorizationError;
+    if (existingAuthorization) return json(409, { error: "agency_subscription_already_pending", reference: existingAuthorization.tokenization_reference, status: existingAuthorization.status }, origin);
     const email = user.email.trim().toLowerCase().slice(0,255);
     const name = String(body?.name ?? user.user_metadata?.display_name ?? user.user_metadata?.full_name ?? "").trim().slice(0,120);
     const phone = String(body?.phone ?? "").trim().slice(0,32);
