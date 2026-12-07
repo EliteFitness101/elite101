@@ -10,9 +10,7 @@ create table if not exists public.elite_agency_authorizations (
   currency text not null default 'NGN' check (currency = 'NGN'),
   paystack_plan_code text not null,
   paystack_customer_code text,
-  authorization_code text,
   paystack_subscription_code text,
-  subscription_email_token text,
   refund_reference text,
   refund_status text not null default 'not_started',
   subscription_start_at timestamptz,
@@ -29,3 +27,15 @@ create index if not exists elite_agency_authorizations_subscription_idx
 alter table public.elite_agency_authorizations enable row level security;
 revoke all on table public.elite_agency_authorizations from anon, authenticated;
 grant all on table public.elite_agency_authorizations to service_role;
+
+
+-- Keep reusable authorization material only in the pre-existing encrypted ledger.
+alter table public.elite_paystack_authorizations
+  add column if not exists user_id uuid references auth.users(id) on delete restrict,
+  add column if not exists offer_slug text,
+  add column if not exists paystack_plan_code text,
+  add column if not exists paystack_customer_code text,
+  add column if not exists paystack_subscription_code text;
+create index if not exists elite_paystack_authorizations_subscription_idx
+  on public.elite_paystack_authorizations(paystack_subscription_code)
+  where paystack_subscription_code is not null;
