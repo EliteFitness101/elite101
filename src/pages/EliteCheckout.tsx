@@ -30,7 +30,7 @@ export default function EliteCheckout() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [prepared, setPrepared] = useState<{ authorization_url: string; reference: string; amount_ngn: number; authorization_amount_ngn?: number | null; fx_source_updated_at: string } | null>(null);
+  const [prepared, setPrepared] = useState<{ authorization_url: string; reference: string; amount_ngn: number; subscription_amount_ngn?: number; fx_source_updated_at: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -116,6 +116,7 @@ export default function EliteCheckout() {
         authorization_url: data.authorization_url,
         reference: data.reference,
         amount_ngn: Number(data.tokenization_amount_ngn ?? data.amount_ngn),
+        subscription_amount_ngn: data.subscription_amount_ngn == null ? undefined : Number(data.subscription_amount_ngn),
         fx_source_updated_at: String(data.fx_source_updated_at ?? ""),
       });
     } catch (e) {
@@ -170,7 +171,7 @@ export default function EliteCheckout() {
                   <div className="mt-7">
                     <p className="text-sm text-white/55">{agencyAuthorizationRequired ? "Refundable card-verification amount" : "Exact amount to authorize"}</p>
                     <p className="mt-2 text-4xl font-semibold text-[#f4d58b]">{currency.format(prepared.amount_ngn)}<span className="ml-2 text-sm font-normal text-white/50">{agencyAuthorizationRequired ? "refundable" : offer.interval === "monthly" ? "/ month" : "one time"}</span></p>
-                    {agencyAuthorizationRequired && <p className="mt-2 text-sm text-white/55">After the refund is processed: {currency.format(prepared.amount_ngn)} per month, starting on day eight.</p>}
+                    {agencyAuthorizationRequired && <p className="mt-2 text-sm text-white/55">After refund confirmation: {currency.format(prepared.subscription_amount_ngn ?? prepared.amount_ngn)} per month, starting on day eight.</p>}
                     <p className="mt-3 text-xs leading-5 text-white/45">The NGN amount is based on a timestamped FX quote. {prepared.fx_source_updated_at ? `Quote updated ${new Date(prepared.fx_source_updated_at).toLocaleString()}. ` : ""}{agencyAuthorizationRequired ? "This one-time $1-equivalent card-verification payment is separate from your subscription. The refund is submitted against the original customer transaction; bank posting may take up to 10 business days. Subscription creation is held until refund confirmation." : offer.interval === "monthly" ? "This fixed NGN amount is used for future monthly renewals unless the subscription is changed or cancelled." : "This is a one-time charge."}</p>
                     <button onClick={() => window.location.assign(prepared.authorization_url)} className="elite-cta mt-6 flex h-12 w-full items-center justify-center rounded-full font-semibold">Continue to Paystack <ArrowRight className="ml-2 h-4 w-4" /></button>
                     <button onClick={() => setPrepared(null)} className="mt-4 w-full text-sm text-white/45 hover:text-white">Change details</button>
