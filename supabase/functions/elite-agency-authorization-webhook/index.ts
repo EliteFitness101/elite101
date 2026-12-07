@@ -157,7 +157,7 @@ Deno.serve(async (req: Request) => {
         return reply(422, { error: "reusable_authorization_not_verified" });
       }
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
-        .select("reference,email,offer_slug,status").eq("reference", checkoutReference).maybeSingle();
+        .select("reference,email,offer_slug,status,metadata").eq("reference", checkoutReference).maybeSingle();
       if (checkoutError) throw checkoutError;
       if (!checkout || checkout.email !== email || !String(checkout.offer_slug).startsWith("agency-")) {
         return reply(404, { error: "agency_checkout_not_found" });
@@ -175,11 +175,11 @@ Deno.serve(async (req: Request) => {
         exp_year: verified.authorization.exp_year ?? null,
         bank: verified.authorization.bank ?? null,
         country_code: verified.authorization.country_code ?? null,
-        signature_hash: verified.authorization.signature ?? null,
+        signature_hash: verified.authorization.signature ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(verified.authorization.signature))).then((d) => Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("")) : null,
         verification_transaction_reference: reference,
         refund_status: "pending",
         subscription_status: "pending",
-        recurring_consent_at: now,
+        recurring_consent_at: checkout.metadata?.recurring_consent_at ?? now,
         recurring_consent_version: "elite-agency-recurring-v1",
         verified_at: now,
         updated_at: now,
@@ -200,9 +200,15 @@ Deno.serve(async (req: Request) => {
       if (authUpdateError) throw authUpdateError;
       const { error: checkoutUpdateError } = await admin.from("elite_media_checkouts").update({
         status: "refund_pending",
-        metadata: { authorization_transaction_reference: reference, authorization_amount_ngn: expectedAmount / 100 },
+        metadata: { ...(checkout.metadata ?? {}), authorization_transaction_reference: reference, authorization_amount_ngn: expectedAmount / 100, refund_reference: refundReference || null },
         updated_at: new Date().toISOString(),
       }).eq("reference", checkoutReference);
+      const { error: paymentUpdateError } = await admin.from("payments").update({
+        status: "success", paid_at: verified.paid_at ?? new Date().toISOString(),
+        gateway_response: verified.gateway_response ?? null,
+        metadata: { checkout_channel: "elite_agency_card_auth", checkout_reference: checkoutReference, refund_pending: true },
+      }).eq("paystack_ref", reference);
+      if (paymentUpdateError) throw paymentUpdateError;
       if (checkoutUpdateError) throw checkoutUpdateError;
       return reply(200, { received: true, refund_status: refund?.status ?? "pending" });
     }
@@ -223,11 +229,19 @@ Deno.serve(async (req: Request) => {
       }
       if (refundStatus === "processed") {
         const result = await createSubscriptionForRefundedAuthorization({ ...auth, refund_status: "processed" });
+        const { data: freshAuth, error: freshAuthError } = await admin.from("elite_paystack_authorizations")
+          .select("subscription_status").eq("id", auth.id).maybeSingle();
+        if (freshAuthError) throw freshAuthError;
         const { error: checkoutError } = await admin.from("elite_media_checkouts").update({
-          status: result.subscription_created ? "trialing" : "refund_processed",
+          status: freshAuth?.subscription_status === "active" ? "trialing" : "refund_processed",
           updated_at: new Date().toISOString(),
         }).eq("reference", auth.checkout_reference);
         if (checkoutError) throw checkoutError;
+        const { error: paymentError } = await admin.from("payments").update({
+          status: "refunded", reconciled: true, reconciled_at: new Date().toISOString(),
+          metadata: { checkout_channel: "elite_agency_card_auth", checkout_reference: auth.checkout_reference, refund_status: "processed" },
+        }).eq("paystack_ref", transactionReference);
+        if (paymentError) throw paymentError;
         return reply(200, { received: true, refund_status: "processed", ...result });
       }
       if (refundStatus === "failed" || refundStatus === "needs-attention") {
@@ -235,6 +249,11 @@ Deno.serve(async (req: Request) => {
           .update({ status: "authorization_refund_failed", updated_at: new Date().toISOString() })
           .eq("reference", auth.checkout_reference);
         if (checkoutError) throw checkoutError;
+        const { error: paymentError } = await admin.from("payments").update({
+          status: "refund_failed",
+          metadata: { checkout_channel: "elite_agency_card_auth", checkout_reference: auth.checkout_reference, refund_status: refundStatus },
+        }).eq("paystack_ref", transactionReference);
+        if (paymentError) throw paymentError;
       }
       return reply(200, { received: true, refund_status: refundStatus });
     }
