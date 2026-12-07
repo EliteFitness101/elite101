@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
     if (slug === "agency-workspace" || slug === "agency-production-retainer") {
       return json(409, {
         error: "agency_card_authorization_required",
-        message: "Agency subscriptions require secure zero-amount card verification before recurring billing can be scheduled. No payment has been initiated.",
+        message: "Agency subscriptions use a separate Paystack-hosted refundable card-tokenization flow before recurring billing can be scheduled. No payment has been initiated here.",
         offer_slug: slug,
       }, origin);
     }
