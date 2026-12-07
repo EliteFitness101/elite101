@@ -53,6 +53,13 @@ Deno.serve(async (req: Request) => {
   try {
     const body = await req.json();
     const slug = String(body?.offer_slug ?? "");
+    if (slug === "agency-workspace" || slug === "agency-production-retainer") {
+      return json(409, {
+        error: "agency_card_authorization_required",
+        message: "Agency subscriptions require secure zero-amount card verification before recurring billing can be scheduled. No payment has been initiated.",
+        offer_slug: slug,
+      }, origin);
+    }
     const offer = offers[slug as keyof typeof offers];
     if (!offer) return json(400, { error: "invalid_offer" }, origin);
     const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
