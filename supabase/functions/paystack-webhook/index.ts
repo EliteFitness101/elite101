@@ -239,7 +239,33 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
   return {status:200,body:{received:true,ignored:true}};
 }
 
-Deno.serve(async(req)=>{if(req.method==="OPTIONS")return new Response(null,{status:204});if(req.method!=="POST")return json({error:"Method not allowed"},405);const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-signature")??"";const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";if(!secret||!secret.startsWith("sk_live_"))return json({error:"Production Paystack live secret is required"},500);const expected=await hmacSha512(bodyText,secret);if(!constantTimeEqual(signature,expected))return json({error:"Invalid signature"},401);const event=JSON.parse(bodyText);
+Deno.serve(async(req)=>{
+if(req.method==="OPTIONS")return new Response(null,{status:204});
+if(req.method==="GET"){
+ try{
+  const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";
+  const base=Deno.env.get("SUPABASE_URL")??"";
+  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
+  const healthAdmin=createClient(base,serviceKey,{auth:{persistSession:false}});
+  const [{data:encryptionKey,error:encryptionError},{error:databaseError}]=await Promise.all([
+   healthAdmin.rpc("chatb2k_get_runtime_secret",{p_name:"PAYSTACK_AUTH_ENCRYPTION_KEY"}),
+   healthAdmin.from("elite_paystack_authorizations").select("id").limit(1)
+  ]);
+  let paystackApiReachable=false;
+  if(secret.startsWith("sk_live_")){
+   const response=await fetch("https://api.paystack.co/bank?country=nigeria&perPage=1",{headers:{Authorization:"Bearer "+secret},signal:AbortSignal.timeout(12000)});
+   const payload=await response.json().catch(()=>null);
+   paystackApiReachable=response.ok&&payload?.status===true;
+  }
+  const checks={live_key_configured:secret.startsWith("sk_live_"),paystack_api_reachable:paystackApiReachable,
+   encryption_key_configured:!encryptionError&&typeof encryptionKey==="string"&&/^[0-9a-f]{64}$/i.test(encryptionKey),
+   database_connected:!databaseError};
+  const ok=Object.values(checks).every(Boolean);
+  return json({ok,service:"paystack-webhook",checks,checked_at:new Date().toISOString()},ok?200:503);
+ }catch(error){return json({ok:false,service:"paystack-webhook",error:"health_check_failed",checked_at:new Date().toISOString()},503);}
+}
+if(req.method!=="POST")return json({error:"Method not allowed"},405);
+const bodyText=await req.text();try{const signature=req.headers.get("x-paystack-signature")??"";const secret=Deno.env.get("PAYSTACK_SECRET_KEY")??"";if(!secret||!secret.startsWith("sk_live_"))return json({error:"Production Paystack live secret is required"},500);const expected=await hmacSha512(bodyText,secret);if(!constantTimeEqual(signature,expected))return json({error:"Invalid signature"},401);const event=JSON.parse(bodyText);
 const eliteAdmin=createClient(Deno.env.get("SUPABASE_URL")??"",Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"",{auth:{persistSession:false}});
 const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
