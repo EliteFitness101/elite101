@@ -8,6 +8,7 @@ on:
       - "supabase/functions/paystack-webhook/**"
       - "supabase/functions/elite-media-checkout/**"
       - "supabase/functions/elite-media-checkout-status/**"
+      - "supabase/functions/shopify-order-webhook/**"
       - ".github/workflows/deploy-paystack-edge-functions.yml"
   workflow_dispatch:
 
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -47,7 +49,8 @@ jobs:
           test -s supabase/functions/paystack-webhook/index.ts
           test -s supabase/functions/elite-media-checkout/index.ts
           test -s supabase/functions/elite-media-checkout-status/index.ts
-          echo "Paystack and Elite agency payment lifecycle entrypoints exist."
+          test -s supabase/functions/shopify-order-webhook/index.ts
+          echo "Paystack, Elite agency, and Shopify commerce entrypoints exist."
 
       - name: Deploy Paystack initialization endpoint
         shell: bash
@@ -69,3 +72,8 @@ jobs:
         run: |
           supabase functions deploy elite-media-checkout-status --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
 
+
+      - name: Deploy Shopify paid-order webhook
+        shell: bash
+        run: |
+          supabase functions deploy shopify-order-webhook --project-ref vbqjvmnhdtdhmeeudqnn --no-verify-jwt
