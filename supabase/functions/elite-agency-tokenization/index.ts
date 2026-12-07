@@ -60,8 +60,9 @@ Deno.serve(async (req: Request) => {
       if (authorizationError) throw authorizationError;
       if (!authorization) {
         const { data: payment, error: paymentError } = await admin.from("payments")
-          .select("status").eq("paystack_ref", reference).maybeSingle();
+          .select("status,user_id").eq("paystack_ref", reference).maybeSingle();
         if (paymentError) throw paymentError;
+        if (payment && payment.user_id !== user.id) return json(404, { error: "authorization_not_found" }, origin);
         return json(200, { ok: true, status: payment?.status === "failed" ? "authorization_failed" : "pending", refund_status: null }, origin);
       }
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
