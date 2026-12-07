@@ -128,7 +128,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
       .select("reference,email,metadata").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
-    if(!checkout||checkout.email!==email)return {status:404,body:{error:"agency_checkout_not_found"}};
+    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
     const now=new Date().toISOString();
     const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
       status:"authorization_failed",
@@ -296,7 +296,7 @@ const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
-if((event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
+if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
  const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
  return json(agencyResult.body,agencyResult.status);
 }
