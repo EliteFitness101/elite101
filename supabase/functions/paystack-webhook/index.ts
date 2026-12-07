@@ -34,7 +34,7 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
-if((event.event==="charge.failed"||event.event==="refund.processed"||event.event==="refund.pending"||event.event==="refund.processing"||event.event==="refund.failed"||event.event==="refund.needs-attention")&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization"||event.event==="refund.processed"||event.event==="refund.failed"){
+if((event.event==="charge.failed"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization")||["refund.processed","refund.pending","refund.processing","refund.failed","refund.needs-attention"].includes(event.event)){
  const transactionReference=String(eliteData?.reference??eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
  if(transactionReference){
   const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata,paystack_subscription_code,subscription_email_token").eq("tokenization_reference",transactionReference).maybeSingle();
