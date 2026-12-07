@@ -240,7 +240,7 @@ function PricingPage() {
                 ["Content planning", "Delivery notes", "Core", "Advanced", "Team workflow"],
                 ["Multiple creators", "Per order", "—", "Limited to account", "Designed for teams"],
                 ["Publishing automation", "Not implied", "Where verified", "Where verified", "Where verified"],
-                ["Service-level turnaround", "Agreed per order", "Self-serve", "Priority workflow support", "Agreed in proposal"],
+                ["Service-level turnaround", "Agreed per order", "Self-serve", "Priority workflow support", "Agreed before delivery"],
               ].map((row) => <tr className="border-b border-white/[0.06] last:border-0" key={row[0]}>{row.map((cell, index) => <td className={`p-5 align-top ${index === 0 ? "font-medium text-white/80" : "text-white/55"}`} key={cell}>{cell}</td>)}</tr>)}
             </tbody>
           </table>
