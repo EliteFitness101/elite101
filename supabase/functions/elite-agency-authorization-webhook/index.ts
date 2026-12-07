@@ -159,14 +159,16 @@ Deno.serve(async (req: Request) => {
         return reply(422, { error: "authorization_charge_mismatch" });
       }
       const verified = await paystack("/transaction/verify/" + encodeURIComponent(reference), "GET");
-      if (verified?.status !== "success" || verified?.currency !== "NGN" || Number(verified?.amount) !== expectedAmount ||
+      if (verified?.status !== "success" || String(verified?.reference ?? "") !== reference ||
+          verified?.currency !== "NGN" || Number(verified?.amount) !== expectedAmount ||
           String(verified?.customer?.email ?? "").trim().toLowerCase() !== email) {
         return reply(422, { error: "reusable_authorization_not_verified" });
       }
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
         .select("reference,email,offer_slug,status,metadata").eq("reference", checkoutReference).maybeSingle();
       if (checkoutError) throw checkoutError;
-      if (!checkout || checkout.email !== email || !String(checkout.offer_slug).startsWith("agency-")) {
+      if (!checkout || checkout.email !== email || !String(checkout.offer_slug).startsWith("agency-") ||
+          checkout.metadata?.recurring_consent !== true || checkout.metadata?.recurring_consent_version !== "elite-agency-recurring-v1") {
         return reply(404, { error: "agency_checkout_not_found" });
       }
       const reusable = verified.authorization?.reusable === true && Boolean(verified.authorization?.authorization_code);
@@ -177,13 +179,13 @@ Deno.serve(async (req: Request) => {
         customer_email: email,
         ...encrypted,
         reusable,
-        card_type: verified.authorization.card_type ?? null,
-        last4: verified.authorization.last4 ?? null,
-        exp_month: verified.authorization.exp_month ?? null,
-        exp_year: verified.authorization.exp_year ?? null,
-        bank: verified.authorization.bank ?? null,
-        country_code: verified.authorization.country_code ?? null,
-        signature_hash: verified.authorization.signature ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(verified.authorization.signature))).then((d) => Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("")) : null,
+        card_type: verified.authorization?.card_type ?? null,
+        last4: verified.authorization?.last4 ?? null,
+        exp_month: verified.authorization?.exp_month ?? null,
+        exp_year: verified.authorization?.exp_year ?? null,
+        bank: verified.authorization?.bank ?? null,
+        country_code: verified.authorization?.country_code ?? null,
+        signature_hash: verified.authorization?.signature ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(verified.authorization.signature))).then((d) => Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("")) : null,
         verification_transaction_reference: reference,
         refund_status: "pending",
         subscription_status: reusable ? "pending" : "failed",
