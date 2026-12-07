@@ -12,6 +12,7 @@ create table if not exists public.elite_agency_authorizations (
   paystack_customer_code text,
   authorization_code text,
   paystack_subscription_code text,
+  subscription_email_token text,
   refund_reference text,
   refund_status text not null default 'not_started',
   subscription_start_at timestamptz,
