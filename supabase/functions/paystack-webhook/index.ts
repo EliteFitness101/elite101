@@ -121,6 +121,31 @@ async function agencyCreateSubscriptionForRefundedAuthorization(row:any,admin:an
 }
 async function handleAgencyAuthorizationEvent(event:any,admin:any){
   const data=event?.data??{};
+  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+    const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
+    const email=String(data.customer?.email??"").trim().toLowerCase();
+    if(!reference||!checkoutReference)return {status:422,body:{error:"authorization_failure_reference_missing"}};
+    const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
+      .select("reference,email,metadata").eq("reference",checkoutReference).maybeSingle();
+    if(checkoutError)throw checkoutError;
+    if(!checkout||checkout.email!==email)return {status:404,body:{error:"agency_checkout_not_found"}};
+    const now=new Date().toISOString();
+    const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
+      status:"authorization_failed",
+      metadata:{...(checkout.metadata??{}),authorization_failed_at:now,authorization_failure_reference:reference},
+      updated_at:now
+    }).eq("reference",checkoutReference);
+    if(checkoutUpdateError)throw checkoutUpdateError;
+    const {error:subscriberUpdateError}=await admin.from("resoflex_subscribers")
+      .update({payment_status:"failed",updated_at:now}).eq("reference",checkoutReference);
+    if(subscriberUpdateError)throw subscriberUpdateError;
+    const {error:paymentUpdateError}=await admin.from("payments").update({
+      status:"failed",reconciled:true,reconciled_at:now,
+      metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,authorization_failed:true}
+    }).eq("paystack_ref",reference);
+    if(paymentUpdateError)throw paymentUpdateError;
+    return {status:200,body:{received:true,authorization_status:"failed"}};
+  }
   if(event?.event==="charge.success"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
     const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
     const email=String(data.customer?.email??"").trim().toLowerCase();
