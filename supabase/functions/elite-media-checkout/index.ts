@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
       }
     }
     const metadata = {
-      checkout_channel: "elite_media_paystack", sku: `ELITE-${slug.toUpperCase()}`,
+      checkout_channel: "elite_media_paystack", checkout_reference: reference, sku: `ELITE-${slug.toUpperCase()}`,
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
       fx_source_updated_at: fx.updatedAt, paystack_plan_code: planCode, auth_user_id: authUserId,
