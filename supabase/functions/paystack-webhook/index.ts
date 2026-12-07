@@ -105,7 +105,7 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
   const startAt=new Date(new Date(verified?.paid_at??Date.now()).getTime()+7*24*60*60*1000);
   const subscriptionResponse=await fetch("https://api.paystack.co/subscription",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({customer:String(customer.customer_code),plan:String(tokenRow.paystack_plan_code),authorization:String(authorization.authorization_code),start_date:startAt.toISOString()}),signal:AbortSignal.timeout(15000)});
   const subscriptionPayload=await subscriptionResponse.json().catch(()=>null);
-  if(!subscriptionResponse.ok||subscriptionPayload?.status!==true||!subscriptionPayload?.data?.subscription_code)
+  if(!subscriptionResponse.ok||subscriptionPayload?.status!==true||!subscriptionPayload?.data?.subscription_code||!subscriptionPayload?.data?.email_token)
    throw new Error("agency_subscription_schedule_rejected_after_refund");
   const subscriptionCode=String(subscriptionPayload.data.subscription_code);
   const now=new Date().toISOString();
