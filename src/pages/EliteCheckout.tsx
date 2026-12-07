@@ -4,7 +4,6 @@ import { ArrowLeft, ArrowRight, CheckCircle2, LoaderCircle, ShieldCheck } from "
 import { supabase } from "@/integrations/supabase/client";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/contexts/AuthContext";
-import { getSafeEliteCheckoutReturnTo } from "@/lib/elite-checkout-return";
 
 const offers: Record<string, { name: string; usd: number; interval: "once" | "monthly"; description: string }> = {
   "highlight-launch-pack": { name: "Highlight Launch Pack", usd: 49, interval: "once", description: "One-time editing and delivery package." },
