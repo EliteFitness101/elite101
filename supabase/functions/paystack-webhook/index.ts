@@ -1,4 +1,3 @@
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 async function hmacSha512(body:string,secret:string){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body));return Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,"0")).join("");}
@@ -121,6 +120,33 @@ async function agencyCreateSubscriptionForRefundedAuthorization(row:any,admin:an
 }
 async function handleAgencyAuthorizationEvent(event:any,admin:any){
   const data=event?.data??{};
+  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+    const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
+    const email=String(data.customer?.email??"").trim().toLowerCase();
+    if(!reference||!checkoutReference)return {status:422,body:{error:"authorization_failure_reference_missing"}};
+    const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
+      .select("reference,email,metadata,status").eq("reference",checkoutReference).maybeSingle();
+    if(checkoutError)throw checkoutError;
+    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
+    if(checkout.status!=="authorization_pending")return {status:200,body:{received:true,ignored:true}};
+    const now=new Date().toISOString();
+    const {data:updatedCheckout,error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
+      status:"authorization_failed",
+      metadata:{...(checkout.metadata??{}),authorization_failed_at:now,authorization_failure_reference:reference},
+      updated_at:now
+    }).eq("reference",checkoutReference).eq("status","authorization_pending").select("reference").maybeSingle();
+    if(checkoutUpdateError)throw checkoutUpdateError;
+    if(!updatedCheckout)return {status:200,body:{received:true,ignored:true}};
+    const {error:subscriberUpdateError}=await admin.from("resoflex_subscribers")
+      .update({payment_status:"failed",updated_at:now}).eq("reference",checkoutReference);
+    if(subscriberUpdateError)throw subscriberUpdateError;
+    const {error:paymentUpdateError}=await admin.from("payments").update({
+      status:"failed",reconciled:true,reconciled_at:now,
+      metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,authorization_failed:true}
+    }).eq("paystack_ref",reference).eq("status","pending");
+    if(paymentUpdateError)throw paymentUpdateError;
+    return {status:200,body:{received:true,authorization_status:"failed"}};
+  }
   if(event?.event==="charge.success"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
     const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
     const email=String(data.customer?.email??"").trim().toLowerCase();
@@ -271,7 +297,7 @@ const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
-if((event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
+if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
  const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
  return json(agencyResult.body,agencyResult.status);
 }
@@ -386,4 +412,4 @@ if(!existingConversion){
 const {data:pixelIdFromVault}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"TIKTOK_PIXEL_ID"});
 const tiktokPixelId=Deno.env.get("TIKTOK_PIXEL_ID")??String(pixelIdFromVault??"");
 const tiktokResult=marketingConsent?await sendTikTokPurchase({reference,email,ttclid:typeof metadata.ttclid==="string"?metadata.ttclid:null,amount:receivedKobo/100,currency:String(data.currency??"NGN"),sku:String(subscriber.product_id??""),productName:String(subscriber.product_name??"")},tiktokPixelId):{sent:true,skipped:true,reason:"marketing_consent_not_granted"};
-if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:tiktokResult.payload??{},status:"pending",attempts:0,last_error:String(tiktokResult.reason??"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError)console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});
+if(marketingConsent&&!tiktokResult.sent){const requestId=`tiktok:purchase:${reference}`;const{error:queueError}=await admin.from("payment_event_queue").upsert({request_id:requestId,event_type:"tiktok_purchase",paystack_reference:reference,payload:"payload" in tiktokResult?tiktokResult.payload:{},status:"pending",attempts:0,last_error:String("reason" in tiktokResult?tiktokResult.reason:"tiktok_delivery_failed")},{onConflict:"request_id",ignoreDuplicates:true});if(queueError)console.error("TikTok retry queue persistence failed",{reference,error:queueError.message});else console.warn("TikTok Purchase queued for ChatB2K retry",{reference,reason:tiktokResult.reason??"unknown"});}}const{error:processedError}=await admin.from("payment_event_processing").update({status:"completed",processed_at:new Date().toISOString(),updated_at:new Date().toISOString(),last_error:null}).eq("id",processingId);if(processedError)throw processedError;return json({received:true});}catch(error){console.error("Webhook processing failed",error);return json({error:"Webhook processing failed"},500);}});
