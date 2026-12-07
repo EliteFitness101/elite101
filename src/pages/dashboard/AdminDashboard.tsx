@@ -170,29 +170,6 @@ export default function AdminDashboard() {
     await load();
   };
 
-  const activateEliteMediaTrial = async (request: EliteMediaRequestRow) => {
-    if (!request.onboarding_completed_at || !request.service_terms_accepted_at || !request.privacy_consent_at || !request.media_rights_confirmed_at) {
-      toast.error("Complete the customer brief and all consent records before activating a trial.");
-      return;
-    }
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
-    if (userError || !user) return toast.error("Could not verify the current admin session.");
-    const start = new Date();
-    const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const { error } = await supabase.from("elite_media_requests").update({
-      status: "in_progress",
-      approved_by: user.id,
-      approved_at: start.toISOString(),
-      trial_starts_at: start.toISOString(),
-      trial_ends_at: end.toISOString(),
-      subscription_status: "trial",
-      updated_at: start.toISOString(),
-    }).eq("id", request.id);
-    if (error) return toast.error("Trial activation failed: " + error.message);
-    toast.success("7-day trial activated. No paid subscription or charge was created.");
-    await load();
-  };
-
   const connectBuffer = async () => {
     setBufferConnecting(true);
     try {
@@ -400,7 +377,7 @@ export default function AdminDashboard() {
             <Card className="glass">
               <CardHeader>
                 <CardTitle>Elite Media request queue</CardTitle>
-                <p className="text-sm text-muted-foreground">Review creator pilot and offer requests. Approval does not charge the customer or automatically start a trial.</p>
+                <p className="text-sm text-muted-foreground">Review creator and offer requests. Monthly plan trials are activated only through verified Paystack authorization and subscription events.</p>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -438,8 +415,7 @@ export default function AdminDashboard() {
                               <Button size="sm" onClick={() => updateEliteMediaRequest(request, "approved")}>Approve</Button>
                               <Button size="sm" variant="outline" onClick={() => updateEliteMediaRequest(request, "rejected")}>Reject</Button>
                             </>}
-                            {request.status === "approved" && request.intent === "elite-media-free-trial" && <Button size="sm" variant="outline" onClick={() => activateEliteMediaTrial(request)}>Activate 7-day trial</Button>}
-                            {request.status === "approved" && request.intent !== "elite-media-free-trial" && <Button size="sm" variant="outline" onClick={() => updateEliteMediaRequest(request, "in_progress")}>Start work</Button>}
+                            {request.status === "approved" && <Button size="sm" variant="outline" onClick={() => updateEliteMediaRequest(request, "in_progress")}>Start work</Button>}
                             {request.status === "in_progress" && <Button size="sm" variant="outline" onClick={() => updateEliteMediaRequest(request, "completed")}>Complete</Button>}
                             {["pending_review", "approved", "in_progress"].includes(request.status) && <Button size="sm" variant="ghost" onClick={() => updateEliteMediaRequest(request, "cancelled")}>Cancel</Button>}
                           </div>

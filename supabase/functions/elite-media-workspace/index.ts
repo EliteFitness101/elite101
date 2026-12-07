@@ -5,7 +5,6 @@ const url = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 const allowedIntents = new Set([
-  "elite-media-free-trial",
   "elite-highlight-launch-pack",
   "elite-creator-starter",
   "elite-creator-pro",
@@ -23,16 +22,16 @@ const cors = {
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: cors });
 const clean = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
 async function findPaidCheckout(userId: string, email: string, intent: string) {
-  if (!intent.startsWith("elite-") || intent === "elite-media-free-trial") return null;
+  if (!intent.startsWith("elite-")) return null;
   const offerSlug = intent.slice("elite-".length);
   const byUser = await admin.from("elite_media_checkouts")
     .select("reference,offer_slug,status").eq("auth_user_id", userId).eq("offer_slug", offerSlug)
-    .in("status", ["paid", "active"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    .in("status", ["paid", "active", "trialing"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (byUser.error) throw byUser.error;
   if (byUser.data) return byUser.data;
   const byEmail = await admin.from("elite_media_checkouts")
     .select("reference,offer_slug,status").eq("email", email).eq("offer_slug", offerSlug)
-    .in("status", ["paid", "active"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    .in("status", ["paid", "active", "trialing"]).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (byEmail.error) throw byEmail.error;
   return byEmail.data;
 }

@@ -118,16 +118,16 @@ async function agencyCreateSubscriptionForRefundedAuthorization(row:any,admin:an
     throw error;
   }
 }
-async function handleAgencyAuthorizationEvent(event:any,admin:any){
+async function handleRecurringAuthorizationEvent(event:any,admin:any){
   const data=event?.data??{};
-  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_recurring_card_auth"){
     const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
     const email=String(data.customer?.email??"").trim().toLowerCase();
     if(!reference||!checkoutReference)return {status:422,body:{error:"authorization_failure_reference_missing"}};
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
       .select("reference,email,metadata,status").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
-    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
+    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"recurring_checkout_not_found"}};
     if(checkout.status!=="authorization_pending")return {status:200,body:{received:true,ignored:true}};
     const now=new Date().toISOString();
     const {data:updatedCheckout,error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
@@ -142,12 +142,12 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     if(subscriberUpdateError)throw subscriberUpdateError;
     const {error:paymentUpdateError}=await admin.from("payments").update({
       status:"failed",reconciled:true,reconciled_at:now,
-      metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,authorization_failed:true}
+      metadata:{checkout_channel:"elite_recurring_card_auth",checkout_reference:checkoutReference,authorization_failed:true}
     }).eq("paystack_ref",reference).eq("status","pending");
     if(paymentUpdateError)throw paymentUpdateError;
     return {status:200,body:{received:true,authorization_status:"failed"}};
   }
-  if(event?.event==="charge.success"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+  if(event?.event==="charge.success"&&data?.metadata?.checkout_channel==="elite_recurring_card_auth"){
     const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
     const email=String(data.customer?.email??"").trim().toLowerCase();
     const expectedAmount=Number(data.metadata?.authorization_amount_kobo);
@@ -161,9 +161,8 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
       .select("reference,email,offer_slug,status,metadata").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
-    if(!checkout||checkout.email!==email||!String(checkout.offer_slug).startsWith("agency-")||
-       checkout.metadata?.recurring_consent!==true||checkout.metadata?.recurring_consent_version!=="elite-agency-recurring-v1")
-      return {status:404,body:{error:"agency_checkout_not_found_or_consent_missing"}};
+    if(!checkout||checkout.email!==email||checkout.metadata?.recurring_consent!==true||checkout.metadata?.recurring_consent_version!=="elite-recurring-v2")
+      return {status:404,body:{error:"recurring_checkout_not_found_or_consent_missing"}};
     const reusable=verified.authorization?.reusable===true&&Boolean(verified.authorization?.authorization_code);
     const encrypted=await agencyEncryptAuthorization(reusable?String(verified.authorization.authorization_code):"",admin);
     const now=new Date().toISOString();
@@ -176,7 +175,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
       verification_transaction_reference:reference,refund_status:"pending",
       subscription_status:reusable?"pending":"failed",
       recurring_consent_at:checkout.metadata?.recurring_consent_at??now,
-      recurring_consent_version:"elite-agency-recurring-v1",verified_at:now,updated_at:now
+      recurring_consent_version:"elite-recurring-v2",verified_at:now,updated_at:now
     },{onConflict:"checkout_reference",ignoreDuplicates:true});
     if(insertError)throw insertError;
     const {data:authorizationRow,error:authorizationLookupError}=await admin.from("elite_paystack_authorizations")
@@ -215,7 +214,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const {error:paymentUpdateError}=await admin.from("payments").update({
       status:"success",paid_at:verified.paid_at??new Date().toISOString(),
       gateway_response:verified.gateway_response??null,
-      metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,refund_pending:true}
+      metadata:{checkout_channel:"elite_recurring_card_auth",checkout_reference:checkoutReference,refund_pending:true}
     }).eq("paystack_ref",reference);
     if(paymentUpdateError)throw paymentUpdateError;
     return {status:200,body:{received:true,refund_status:refund?.status??"processing",reusable_authorization:reusable}};
@@ -246,7 +245,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
       if(checkoutError)throw checkoutError;
       const {error:paymentError}=await admin.from("payments").update({
         status:"refunded",reconciled:true,reconciled_at:new Date().toISOString(),
-        metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:auth.checkout_reference,refund_status:"processed"}
+        metadata:{checkout_channel:"elite_recurring_card_auth",checkout_reference:auth.checkout_reference,refund_status:"processed"}
       }).eq("paystack_ref",transactionReference);
       if(paymentError)throw paymentError;
       return {status:200,body:{received:true,refund_status:"processed",...result}};
@@ -256,7 +255,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
         .update({status:"authorization_refund_failed",updated_at:new Date().toISOString()}).eq("reference",auth.checkout_reference);
       if(checkoutError)throw checkoutError;
       const {error:paymentError}=await admin.from("payments").update({
-        status:"refund_failed",metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:auth.checkout_reference,refund_status:refundStatus}
+        status:"refund_failed",metadata:{checkout_channel:"elite_recurring_card_auth",checkout_reference:auth.checkout_reference,refund_status:refundStatus}
       }).eq("paystack_ref",transactionReference);
       if(paymentError)throw paymentError;
     }
@@ -297,8 +296,8 @@ const eliteData=event?.data??{};
 const eliteSubscriptionCode=String(eliteData?.subscription_code??eliteData?.subscription?.subscription_code??"").trim();
 const elitePlanCode=String(eliteData?.plan?.plan_code||(typeof eliteData?.plan==="string"?eliteData.plan:"")||eliteData?.plan_code||eliteData?.subscription?.plan?.plan_code||"").trim();
 const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?.subscription?.customer?.email??"").trim().toLowerCase();
-if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_agency_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
- const agencyResult=await handleAgencyAuthorizationEvent(event,eliteAdmin);
+if(((event.event==="charge.success"||event.event==="charge.failed")&&eliteData?.metadata?.checkout_channel==="elite_recurring_card_auth")||(typeof event.event==="string"&&event.event.startsWith("refund."))){
+ const agencyResult=await handleRecurringAuthorizationEvent(event,eliteAdmin);
  return json(agencyResult.body,agencyResult.status);
 }
 const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,reference:string)=>{
