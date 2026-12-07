@@ -45,7 +45,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Elite Media checkout and Paystack webhook
-        run: deno check --node-modules-dir=manual supabase/functions/elite-media-checkout/index.ts supabase/functions/paystack-webhook/index.ts
+        run: deno check --node-modules-dir=manual supabase/functions/elite-media-checkout/index.ts supabase/functions/elite-media-checkout-status/index.ts supabase/functions/paystack-webhook/index.ts
       - name: Lint changed production paths
         run: npx eslint src/components/ChatB2KConcierge.tsx src/test/chatb2k-concierge-owner-isolation.test.tsx supabase/functions/paystack-init/attribution.ts src/test/paystack-attribution.test.ts src/test/buffer-oauth-auth.test.ts src/pages/Auth.tsx src/pages/EliteCheckout.tsx src/pages/Monetization.tsx src/lib/elite-checkout-return.ts src/test/elite-checkout-return.test.ts
       - name: Unit tests
