@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
     const amountKobo = amountNgn * 100;
     const authorizationAmountNgn = isAgency ? Math.max(50, Math.round(fx.rate)) : amountNgn;
     const transactionAmountKobo = authorizationAmountNgn * 100;
-    const reference = `ELITE-${Date.now()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const reference = `ELITE-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase()}`;
     let planCode: string | null = null;
     if (offer.interval === "monthly") {
       const planName = `ELITE:${slug}:${amountNgn}:monthly`;
