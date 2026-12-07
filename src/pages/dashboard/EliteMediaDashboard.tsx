@@ -33,7 +33,6 @@ type RenderJobRow = {
 };
 
 const offers = [
-  { value: "elite-media-free-trial", label: "Free 7-day Elite Media pilot" },
   { value: "elite-highlight-launch-pack", label: "Highlight Launch Pack" },
   { value: "elite-creator-starter", label: "Creator Starter" },
   { value: "elite-creator-pro", label: "Creator Pro" },
