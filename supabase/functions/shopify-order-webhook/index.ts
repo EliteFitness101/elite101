@@ -81,8 +81,14 @@ async function createFulfillmentRecords(order: any, email: string, customerName:
   return { mapped, unmapped };
 }
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const secret = Deno.env.get("SHOPIFY_WEBHOOK_SECRET") ?? "";
+  if (req.method === "GET") {
+    const { error } = await admin.from("shopify_order_events").select("id").limit(1);
+    const ok = Boolean(secret && supabaseUrl && serviceKey && !error);
+    return json({ ok, service: "shopify-order-webhook", webhook_secret_present: Boolean(secret),
+      database_connected: !error, shop: EXPECTED_SHOP, checked_at: new Date().toISOString() }, ok ? 200 : 503);
+  }
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!secret || !supabaseUrl || !serviceKey) return json({ error: "webhook_configuration_missing" }, 500);
   const shop = (req.headers.get("x-shopify-shop-domain") ?? "").toLowerCase();
   const topic = (req.headers.get("x-shopify-topic") ?? "").toLowerCase();
