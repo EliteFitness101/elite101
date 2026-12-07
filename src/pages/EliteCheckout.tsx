@@ -22,6 +22,7 @@ export default function EliteCheckout() {
   const offer = offers[slug];
   const offerIntent = slug === "creator-starter" ? "elite-creator-starter" : slug === "creator-pro" ? "elite-creator-pro" : slug === "highlight-launch-pack" ? "elite-highlight-launch-pack" : slug === "agency-workspace" ? "elite-agency-workspace" : slug === "agency-production-retainer" ? "elite-agency-production-retainer" : null;
   const offerRole = slug.startsWith("agency-") ? "brand" : "model";
+  const agencyAuthorizationRequired = slug.startsWith("agency-");
   const returnedReference = params.get("reference") ?? params.get("trxref") ?? "";
   const isReturn = params.get("payment") === "return" && Boolean(returnedReference);
   const [name, setName] = useState("");
@@ -48,6 +49,11 @@ export default function EliteCheckout() {
       setRequestReady(false);
       return;
     }
+    if (agencyAuthorizationRequired) {
+      setRequestReady(true);
+      setRequestError("");
+      return;
+    }
     let active = true;
     setRequestReady(false);
     setRequestError("");
@@ -61,7 +67,7 @@ export default function EliteCheckout() {
         if (active) setRequestError(invokeError instanceof Error ? invokeError.message : "Your offer request could not be recorded.");
       });
     return () => { active = false; };
-  }, [authLoading, user?.id, user?.email_confirmed_at, offerIntent, isReturn]);
+  }, [authLoading, user?.id, user?.email_confirmed_at, offerIntent, isReturn, agencyAuthorizationRequired]);
 
   useEffect(() => {
     if (!isReturn || !returnedReference) return;
@@ -94,8 +100,13 @@ export default function EliteCheckout() {
       const { data, error: invokeError } = await supabase.functions.invoke("elite-media-checkout", {
         body: { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim() },
       });
-      if (invokeError || !data?.authorization_url || !data?.reference || !Number.isFinite(Number(data?.amount_ngn))) {
-        throw new Error(data?.error || invokeError?.message || "Checkout could not be prepared. Please try again.");
+      if (invokeError) {
+        const context = (invokeError as { context?: Response }).context;
+        const payload = context ? await context.clone().json().catch(() => null) : null;
+        throw new Error(payload?.message || payload?.error || invokeError.message || "Checkout could not be prepared. Please try again.");
+      }
+      if (!data?.authorization_url || !data?.reference || !Number.isFinite(Number(data?.amount_ngn))) {
+        throw new Error(data?.message || data?.error || "Checkout could not be prepared. Please try again.");
       }
       setPrepared({
         authorization_url: data.authorization_url,
@@ -117,7 +128,7 @@ export default function EliteCheckout() {
       <div className="relative z-10 mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1fr_0.8fr] md:py-16">
         <section className="pt-2">
           <Link to="/monetization" className="inline-flex items-center gap-2 text-sm text-white/55 hover:text-white"><ArrowLeft className="h-4 w-4" /> Back to offers</Link>
-          <p className="elite-kicker mt-10">ELITE NG · SECURE CHECKOUT</p>
+          <p className="elite-kicker mt-10">ELITE NG · {agencyAuthorizationRequired ? "CARD AUTHORIZATION" : "SECURE CHECKOUT"}</p>
           {isReturn ? (
             <div className="mt-6 max-w-xl">
               <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">Payment status</h1>
@@ -136,6 +147,13 @@ export default function EliteCheckout() {
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Verify your email first.</h1><p className="mt-3 text-sm leading-6 text-white/60">Checkout is available after your Elite account email is verified. Complete the verification link, then return to this offer.</p><Link to="/auth" className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Open account sign-in</Link></div>
           ) : offer && !requestReady ? (
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><h1 className="mt-4 text-2xl font-semibold">{requestError ? "Offer request needs attention." : "Preparing your account."}</h1><p className="mt-3 text-sm leading-6 text-white/60">{requestError || "Preparing your selected offer against your verified Elite account before checkout."}</p>{requestError && <Link to={`/auth?role=${offerRole}&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Retry request and return to checkout</Link>}</div>
+          ) : offer && agencyAuthorizationRequired ? (
+            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8">
+              <ShieldCheck className="h-7 w-7 text-[#e9c979]" />
+              <h1 className="mt-4 text-3xl font-semibold">Secure card verification is required.</h1>
+              <p className="mt-3 text-sm leading-7 text-white/65">Agency subscriptions require zero-amount card verification before recurring billing can be scheduled. This secure card-verification step is not connected yet, so checkout is paused. No payment will be taken until authorization is available.</p>
+              <Link to="/monetization#offers" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Back to agency plans <ArrowRight className="h-4 w-4" /></Link>
+            </div>
           ) : offer ? (
             <>
               <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Complete your order.</h1>
