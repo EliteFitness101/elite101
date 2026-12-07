@@ -195,7 +195,7 @@ function PricingPage() {
       <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.1 }} transition={{ duration: 0.5 }} id="offers" className="relative z-10 mx-auto max-w-7xl scroll-mt-24 px-4 py-12 sm:px-6 md:py-20">
         <div className="mb-10 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div><p className="elite-kicker mb-3">CHOOSE YOUR NEXT MOVE</p><h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">Choose your next step: <span className="elite-gold-text">trial or plan.</span></h2><p className="mt-4 max-w-2xl text-sm leading-6 text-white/55">Request the free 7-day pilot first, or choose the monthly plan that fits your creator or agency operation.</p></div>
-          <p className="max-w-xs text-xs leading-5 text-white/45">Creator plans use secure Paystack checkout. Agency subscriptions require zero-amount card verification before recurring billing can be scheduled.</p>
+          <p className="max-w-xs text-xs leading-5 text-white/45">Creator plans use secure Paystack checkout. Agency subscriptions use a $1-equivalent NGN card-tokenization payment, fully refunded to the original card, before the first monthly debit is scheduled seven days later.</p>
         </div>
 
         <div id="trial" className="elite-glass mb-8 scroll-mt-24 overflow-hidden rounded-[1.8rem] border border-[#e9c979]/30 p-6 sm:p-8 md:p-10">
