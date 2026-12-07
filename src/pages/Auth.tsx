@@ -26,7 +26,7 @@ const Auth = () => {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const initialRole = (params.get("role") === "brand" ? "brand" : "model") as "model" | "brand";
-  const allowedIntents = ["start-earning", "earn-from-home", "work-from-home", "student-support", "soft-loan-enquiry", "become-model", "book-talent", "elite-media-free-trial", "elite-highlight-launch-pack", "elite-creator-starter", "elite-creator-pro", "elite-agency-workspace", "elite-agency-production-retainer"] as const;
+  const allowedIntents = ["start-earning", "earn-from-home", "work-from-home", "student-support", "soft-loan-enquiry", "become-model", "book-talent", "elite-highlight-launch-pack", "elite-creator-starter", "elite-creator-pro", "elite-agency-workspace", "elite-agency-production-retainer"] as const;
   const hasExplicitIntent = params.has("intent");
   const requestedIntent = params.get("intent") ?? "become-model";
   const interestIntent = (allowedIntents as readonly string[]).includes(requestedIntent) ? requestedIntent : "become-model";
@@ -39,7 +39,6 @@ const Auth = () => {
     "soft-loan-enquiry": "Soft-loan enquiry",
     "become-model": "Become a model or creator",
     "book-talent": "Book talent for a brand",
-    "elite-media-free-trial": "Request the free 7-day Elite Media pilot",
     "elite-highlight-launch-pack": "Elite Media Highlight Launch Pack",
     "elite-creator-starter": "Elite Media Starter plan",
     "elite-creator-pro": "Elite Media Pro plan",
@@ -84,9 +83,7 @@ const Auth = () => {
       );
       const hasMatchingIntent = ((existingMediaRequests ?? []) as Array<{ intent: string }>).some((request) => request.intent === interestIntent);
       if (hasActiveEliteAccess && !checkoutReturnTo) destination = "/dashboard/elite-media";
-      const shouldRecordIntent = interestIntent.startsWith("elite-") &&
-        !hasMatchingIntent &&
-        (interestIntent !== "elite-media-free-trial" || !hasActiveEliteAccess);
+      const shouldRecordIntent = interestIntent.startsWith("elite-") && !hasMatchingIntent;
       if (shouldRecordIntent && handledEliteIntent.current !== user.id + ":" + interestIntent) {
         handledEliteIntent.current = user.id + ":" + interestIntent;
         const { error } = await supabase.functions.invoke("elite-media-request", {
@@ -97,9 +94,7 @@ const Auth = () => {
           handledEliteIntent.current = null;
           toast.error("Your account is signed in, but the Elite Media request could not be submitted. Return to the offer and retry.");
         } else {
-          toast.success(interestIntent === "elite-media-free-trial"
-            ? "Your 7-day pilot request is recorded. Complete your brief and required consents; access begins after approval and activation."
-            : "Your Elite Media offer request is recorded. Paid features activate after verified checkout.");
+          toast.success("Your Elite Media offer request is recorded. Paid features activate after verified checkout.");
         }
       }
       if (!cancelled) navigate(destination, { replace: true });
@@ -153,9 +148,7 @@ const Auth = () => {
             toast.error("Your account was created, but the Elite request was not recorded. Stay signed in and retry.");
             return;
           }
-          toast.success(interestIntent === "elite-media-free-trial"
-            ? "Your 7-day pilot request is recorded. Complete your brief and required consents; access begins after approval and activation."
-            : "Your Elite Media offer request is recorded. Paid features activate after verified checkout.");
+          toast.success("Your Elite Media offer request is recorded. Paid features activate after verified checkout.");
         } else {
           toast.success("Welcome to Elite NG!");
         }
@@ -251,18 +244,7 @@ const Auth = () => {
 
         {interestIntent.startsWith("elite-") && !resetMode && (
           <section aria-label="Selected Elite Media offer" className="mb-6 rounded-2xl border border-gold/35 bg-gold/5 p-4">
-            <p className="text-sm font-semibold text-foreground">Your Elite Media request</p>
-            {interestIntent === "elite-media-free-trial" ? (
-              <>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">Request the free 7-day pilot. After account verification, complete your customer brief and required consents. The team reviews the request and activates the trial; no paid subscription is created.</p>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">No automatic paid subscription. Trial access begins only after the brief and required consents are complete, the request is approved, and the team activates the 7-day trial. Social publishing is available only where a supported integration is connected and verified.</p>
-              </>
-            ) : (
-              <>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">Your selected offer is attached to this signup request so the team can follow up about scope, availability, and the applicable checkout terms.</p>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">No payment is taken on this screen. Price, deliverables, taxes, and cancellation terms must be confirmed before checkout.</p>
-              </>
-            )}
+            <p className="text-sm font-semibold text-foreground">Your Elite Media request</p>\n            <p className="mt-2 text-sm leading-6 text-muted-foreground">Your selected offer is attached to this signup request so the team can follow up about scope, availability, and the applicable checkout terms.</p>\n            <p className="mt-2 text-xs leading-5 text-muted-foreground">No payment is taken on this screen. Monthly plans begin with refundable card verification and a seven-day trial; recurring billing starts automatically after the trial unless you cancel or deactivate beforehand. Review the exact amount and consent at secure checkout.</p>
           </section>
         )}
 
