@@ -16,7 +16,7 @@ export default async function handler(req: any, res: any) {
     const ownerFilter = encodeURIComponent(owner.id);
     const loadConnections = async () => {
       const response = await fetch(
-        `${url}/rest/v1/buffer_oauth_connections?owner_user_id=eq.${ownerFilter}&select=id,label,account_email,account_name,status,last_verified_at,last_error,connected_at,created_at,expires_at,token_ciphertext,token_iv,token_tag&order=created_at.desc&limit=10`,
+        `${url}/rest/v1/buffer_oauth_connections?owner_user_id=eq.${ownerFilter}&select=id,label,account_id,account_email,account_name,status,last_verified_at,last_error,connected_at,created_at,expires_at,token_ciphertext,token_iv,token_tag&order=created_at.desc&limit=10`,
         { headers },
       );
       if (!response.ok) throw new Error("Could not load your Buffer connections.");
@@ -66,7 +66,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       connections: connections.map(({ id, label, account_email, account_name, status, last_verified_at, last_error, connected_at, expires_at }) => ({
         id, label, account_email, account_name,
-        status: status === "connected" && (!expires_at || new Date(String(expires_at)).getTime() <= Date.now())
+        status: status === "connected" && (!account_email || !account_name || !last_verified_at || !expires_at || new Date(String(expires_at)).getTime() <= Date.now())
           ? "refresh_pending"
           : status,
         last_verified_at, last_error, connected_at, expires_at,
