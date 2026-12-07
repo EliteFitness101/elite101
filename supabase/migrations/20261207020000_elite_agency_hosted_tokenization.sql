@@ -15,7 +15,7 @@ create table if not exists public.elite_agency_authorizations (
   refund_reference text,
   refund_status text not null default 'not_started',
   subscription_start_at timestamptz,
-  status text not null default 'pending' check (status in ('pending','processing','refund_pending','scheduled','authorization_failed_refunded','refund_failed','failed','manual_review')),
+  status text not null default 'pending' check (status in ('pending','processing','refund_pending','scheduled','authorization_failed_refunded','refund_failed','failed','manual_review','cancelled','non_renewing','past_due')),
   metadata jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
