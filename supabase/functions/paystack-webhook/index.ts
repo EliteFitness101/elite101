@@ -28,8 +28,9 @@ const eliteEmail=String(eliteData?.customer?.email??eliteData?.email??eliteData?
 const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,reference:string)=>{
  if(!userId||!offerSlug)return;
  const now=new Date().toISOString();
- const patch:Record<string,unknown>={subscription_status:status,subscription_plan:offerSlug,billing_reference:reference,updated_at:now};
- if(status==="active")patch.status="in_progress";
+ const entitlementStatus=status==="non_renewing"?"active":status;
+ const patch:Record<string,unknown>={subscription_status:entitlementStatus,subscription_plan:offerSlug,billing_reference:reference,updated_at:now};
+ if(entitlementStatus==="active")patch.status="in_progress";
  const {error}=await eliteAdmin.from("elite_media_requests").update(patch).eq("user_id",userId).eq("intent",`elite-${offerSlug}`).in("status",["pending","approved","in_progress"]);
  if(error)throw error;
 };
