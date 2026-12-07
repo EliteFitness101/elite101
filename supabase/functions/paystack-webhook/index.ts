@@ -128,6 +128,14 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
   if(!subscriptionResponse.ok||subscriptionPayload?.status!==true||!subscriptionPayload?.data?.subscription_code||!subscriptionPayload?.data?.email_token)
    throw new Error("agency_subscription_schedule_rejected_after_refund");
   const subscriptionCode=String(subscriptionPayload.data.subscription_code);
+  const scheduledBundle=await encryptAuthorizationBundle(eliteAdmin,{authorization_code:String(authorization.authorization_code),subscription_email_token:String(subscriptionPayload.data.email_token)});
+  const {error:secureScheduleError}=await eliteAdmin.from("elite_paystack_authorizations").update({
+   authorization_ciphertext:scheduledBundle.ciphertext,authorization_iv:scheduledBundle.iv,
+   paystack_subscription_code:subscriptionCode,paystack_customer_code:String(customer.customer_code),
+   subscription_status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),
+   refund_reference:refundReference||null,updated_at:new Date().toISOString()
+  }).eq("checkout_reference",tokenRow.checkout_reference);
+  if(secureScheduleError)throw secureScheduleError;
   const now=new Date().toISOString();
   const {error:tokenUpdateError}=await eliteAdmin.from("elite_agency_authorizations").update({
    status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
