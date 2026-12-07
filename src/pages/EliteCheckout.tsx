@@ -24,6 +24,7 @@ export default function EliteCheckout() {
   const offerRole = slug.startsWith("agency-") ? "brand" : "model";
   const agencyAuthorizationRequired = slug.startsWith("agency-");
   const returnedReference = params.get("reference") ?? params.get("trxref") ?? "";
+  const attribution = Object.fromEntries(["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid","ttclid"].flatMap((key) => { const value = params.get(key)?.trim(); return value ? [[key, value.slice(0, 500)]] : []; }));
   const agencyTokenizationReturn = params.get("payment") === "agency-tokenization-return";
   const isReturn = (params.get("payment") === "return" || agencyTokenizationReturn) && Boolean(returnedReference);
   const [name, setName] = useState("");
@@ -100,7 +101,7 @@ export default function EliteCheckout() {
     try {
       const { data, error: invokeError } = await supabase.functions.invoke(agencyAuthorizationRequired ? "elite-agency-tokenization" : "elite-media-checkout", {
         body: agencyAuthorizationRequired
-          ? { offer_slug: slug, name: name.trim(), phone: phone.trim(), tokenization_consent: confirmed, recurring_consent: confirmed }
+          ? { offer_slug: slug, name: name.trim(), phone: phone.trim(), tokenization_consent: confirmed, recurring_consent: confirmed, attribution }
           : { offer_slug: slug, name: name.trim(), email: email.trim(), phone: phone.trim() },
       });
       if (invokeError) {
