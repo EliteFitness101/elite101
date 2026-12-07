@@ -118,16 +118,16 @@ async function agencyCreateSubscriptionForRefundedAuthorization(row:any,admin:an
     throw error;
   }
 }
-async function handleAgencyAuthorizationEvent(event:any,admin:any){
+async function handleRecurringAuthorizationEvent(event:any,admin:any){
   const data=event?.data??{};
-  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_agency_card_auth"){
+  if(event?.event==="charge.failed"&&data?.metadata?.checkout_channel==="elite_recurring_card_auth"){
     const reference=String(data.reference??""),checkoutReference=String(data.metadata?.checkout_reference??"");
     const email=String(data.customer?.email??"").trim().toLowerCase();
     if(!reference||!checkoutReference)return {status:422,body:{error:"authorization_failure_reference_missing"}};
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
       .select("reference,email,metadata,status").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
-    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
+    if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"recurring_checkout_not_found"}};
     if(checkout.status!=="authorization_pending")return {status:200,body:{received:true,ignored:true}};
     const now=new Date().toISOString();
     const {data:updatedCheckout,error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
@@ -161,8 +161,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
       .select("reference,email,offer_slug,status,metadata").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
-    if(!checkout||checkout.email!==email||!String(checkout.offer_slug).startsWith("agency-")||
-       checkout.metadata?.recurring_consent!==true||checkout.metadata?.recurring_consent_version!=="elite-agency-recurring-v1")
+    if(!checkout||checkout.email!==email||checkout.metadata?.recurring_consent!==true||checkout.metadata?.recurring_consent_version!=="elite-recurring-v2")
       return {status:404,body:{error:"agency_checkout_not_found_or_consent_missing"}};
     const reusable=verified.authorization?.reusable===true&&Boolean(verified.authorization?.authorization_code);
     const encrypted=await agencyEncryptAuthorization(reusable?String(verified.authorization.authorization_code):"",admin);
