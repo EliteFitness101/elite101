@@ -105,6 +105,7 @@ Deno.serve(async (req: Request) => {
       paystack_plan_code: planCode, auth_user_id: user.id, customer_name: name, phone,
       canonical_origin: "https://elite.resofit.fit/monetization",
       tokenization: { reference: tokenizationReference, amount_ngn: tokenizationAmountNgn, amount_kobo: tokenizationAmountKobo, refund_required: true },
+      attribution: body?.attribution && typeof body.attribution === "object" && !Array.isArray(body.attribution) ? Object.fromEntries(Object.entries(body.attribution).filter(([key, value]) => ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid","ttclid"].includes(key) && typeof value === "string").map(([key, value]) => [key, String(value).slice(0, 500)])) : {},
     };
     const { error: checkoutError } = await admin.from("elite_media_checkouts").insert({
       reference: checkoutReference, auth_user_id: user.id, email, full_name: name, phone,
