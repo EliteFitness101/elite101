@@ -102,6 +102,19 @@ Deno.serve(async (req: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || fullName.length < 2 || phone.length < 7)
       return json(400, { error: "valid_name_and_phone_required" }, origin);
     const authUserId: string = user.id;
+    if (isAgency) {
+      const { data: existingCheckout, error: existingCheckoutError } = await admin.from("elite_media_checkouts")
+        .select("reference,status").eq("auth_user_id", authUserId).eq("offer_slug", slug)
+        .in("status", ["authorization_pending", "refund_pending", "authorization_refund_failed", "trialing"]).limit(1).maybeSingle();
+      if (existingCheckoutError) throw existingCheckoutError;
+      if (existingCheckout) return json(409, { error: "agency_subscription_already_pending", reference: existingCheckout.reference, status: existingCheckout.status }, origin);
+    }
+    const attributionKeys = ["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","gbraid","wbraid","fbclid","ttclid"];
+    const attribution = body?.attribution && typeof body.attribution === "object" && !Array.isArray(body.attribution)
+      ? Object.fromEntries(Object.entries(body.attribution)
+          .filter(([key, value]) => attributionKeys.includes(key) && typeof value === "string")
+          .map(([key, value]) => [key, String(value).slice(0, 500)]))
+      : {};
     const fx = await getNgnPerUsd();
     const amountNgn = Math.round(offer.usd * fx.rate);
     const amountKobo = amountNgn * 100;
@@ -136,7 +149,7 @@ Deno.serve(async (req: Request) => {
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
       fx_source_updated_at: fx.updatedAt, paystack_plan_code: planCode, auth_user_id: authUserId,
-      customer_name: fullName, phone, canonical_origin: "https://elite.resofit.fit/monetization",
+      customer_name: fullName, phone, canonical_origin: "https://elite.resofit.fit/monetization", attribution,
     };
     const { error: checkoutErr } = await admin.from("elite_media_checkouts").insert({
       reference, auth_user_id: authUserId, email, full_name: fullName, phone,
@@ -165,7 +178,11 @@ Deno.serve(async (req: Request) => {
       gross_amount: transactionAmountKobo,
       settlement_status: "pending", reconciled: false, metadata: subscriberMetadata,
     });
-    if (paymentErr) throw new Error("payment_ledger_persistence_failed");
+    if (paymentErr) {
+      await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", reference);
+      await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", reference);
+      throw new Error("payment_ledger_persistence_failed");
+    }
     const payBody: Record<string, unknown> = {
       email, amount: transactionAmountKobo, currency: "NGN", reference,
       callback_url: "https://elite.resofit.fit/checkout?payment=return",
@@ -177,8 +194,16 @@ Deno.serve(async (req: Request) => {
       channels: offer.interval === "monthly" ? ["card"] : ["card", "bank", "ussd", "bank_transfer", "mobile_money"],
     };
     if (planCode && !isAgency) payBody.plan = planCode;
-    const transaction = await paystack("/transaction/initialize", "POST", payBody);
-    if (!transaction?.authorization_url) throw new Error("paystack_authorization_url_missing");
+    let transaction: any;
+    try {
+      transaction = await paystack("/transaction/initialize", "POST", payBody);
+      if (!transaction?.authorization_url) throw new Error("paystack_authorization_url_missing");
+    } catch (initializeError) {
+      await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", reference);
+      await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", reference);
+      await admin.from("payments").update({ status: "failed", reconciled: true, reconciled_at: new Date().toISOString() }).eq("paystack_ref", reference);
+      throw initializeError;
+    }
     await admin.from("elite_media_checkouts").update({ updated_at: new Date().toISOString() }).eq("reference", reference);
     return json(200, {
       ok: true, reference, authorization_url: transaction.authorization_url,
