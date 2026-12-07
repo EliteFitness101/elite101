@@ -1,6 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
 async function hmacSha512(body:string,secret:string){const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-512"},false,["sign"]);const sig=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(body));return Array.from(new Uint8Array(sig)).map(b=>b.toString(16).padStart(2,"0")).join("");}
+async function runtimeSecret(admin:any,name:string):Promise<string>{const {data,error}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:name});if(error||typeof data!=="string"||!data.trim())throw new Error("runtime_secret_unavailable:"+name);return data.trim();}
+async function encryptAuthorizationBundle(admin:any,bundle:Record<string,string>){const hex=await runtimeSecret(admin,"PAYSTACK_AUTH_ENCRYPTION_KEY");if(!/^[0-9a-f]{64}$/i.test(hex))throw new Error("authorization_encryption_key_invalid");const raw=new Uint8Array(hex.match(/.{2}/g)!.map((v)=>parseInt(v,16)));const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt"]);const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(bundle)));const b64=(v:Uint8Array)=>btoa(String.fromCharCode(...v));return{ciphertext:b64(new Uint8Array(encrypted)),iv:b64(iv)};}
+async function decryptAuthorizationBundle(admin:any,ciphertext:string,ivB64:string){const hex=await runtimeSecret(admin,"PAYSTACK_AUTH_ENCRYPTION_KEY");if(!/^[0-9a-f]{64}$/i.test(hex))throw new Error("authorization_encryption_key_invalid");const raw=new Uint8Array(hex.match(/.{2}/g)!.map((v)=>parseInt(v,16)));const key=await crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["decrypt"]);const iv=Uint8Array.from(atob(ivB64),(c)=>c.charCodeAt(0));const bytes=Uint8Array.from(atob(ciphertext),(c)=>c.charCodeAt(0));const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,bytes);return JSON.parse(new TextDecoder().decode(plain)) as {authorization_code:string;subscription_email_token:string};}
 async function sha256(value:string){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");}
 function constantTimeEqual(a:string,b:string){if(a.length!==b.length)return false;let mismatch=0;for(let i=0;i<a.length;i++)mismatch|=a.charCodeAt(i)^b.charCodeAt(i);return mismatch===0;}
 async function sendTikTokPurchase(args:{reference:string;email:string;ttclid?:string|null;amount:number;currency:string;sku:string;productName:string},pixelId:string){
@@ -36,7 +39,7 @@ const syncEliteRequest=async(userId:string|null,offerSlug:string,status:string,r
 if((event.event==="charge.failed"&&eliteData?.metadata?.checkout_channel==="elite_agency_tokenization")||["refund.processed","refund.pending","refund.processing","refund.failed","refund.needs-attention"].includes(event.event)){
  const transactionReference=String(eliteData?.reference??eliteData?.transaction?.reference??eliteData?.transaction_reference??"").trim();
  if(transactionReference){
-  const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata,paystack_subscription_code,subscription_email_token").eq("tokenization_reference",transactionReference).maybeSingle();
+  const {data:tokenRow,error:tokenLookupError}=await eliteAdmin.from("elite_agency_authorizations").select("id,status,metadata,paystack_subscription_code,checkout_reference").eq("tokenization_reference",transactionReference).maybeSingle();
   if(tokenLookupError)throw tokenLookupError;
   if(tokenRow){
    const now=new Date().toISOString();
@@ -48,10 +51,15 @@ if((event.event==="charge.failed"&&eliteData?.metadata?.checkout_channel==="elit
    const patch:Record<string,unknown>={refund_status:refundStatus,updated_at:now};
    if(refundStatus==="failed"||refundStatus==="needs-attention"){
     patch.status="manual_review";
-    if(tokenRow.paystack_subscription_code&&tokenRow.subscription_email_token){
-     const disableResponse=await fetch("https://api.paystack.co/subscription/disable",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({code:String(tokenRow.paystack_subscription_code),token:String(tokenRow.subscription_email_token)}),signal:AbortSignal.timeout(15000)});
-     const disablePayload=await disableResponse.json().catch(()=>null);
-     patch.metadata={...(tokenRow.metadata??{}),refund_failed:true,subscription_disable_accepted:disableResponse.ok&&disablePayload?.status===true};
+    if(tokenRow.paystack_subscription_code&&tokenRow.checkout_reference){
+     const {data:secureRow,error:secureLookupError}=await eliteAdmin.from("elite_paystack_authorizations").select("authorization_ciphertext,authorization_iv").eq("checkout_reference",tokenRow.checkout_reference).maybeSingle();
+     if(secureLookupError)throw secureLookupError;
+     if(secureRow){
+      const bundle=await decryptAuthorizationBundle(eliteAdmin,String(secureRow.authorization_ciphertext),String(secureRow.authorization_iv));
+      const disableResponse=await fetch("https://api.paystack.co/subscription/disable",{method:"POST",headers:{Authorization:"Bearer "+secret,"Content-Type":"application/json"},body:JSON.stringify({code:String(tokenRow.paystack_subscription_code),token:String(bundle.subscription_email_token)}),signal:AbortSignal.timeout(15000)});
+      const disablePayload=await disableResponse.json().catch(()=>null);
+      patch.metadata={...(tokenRow.metadata??{}),refund_failed:true,subscription_disable_accepted:disableResponse.ok&&disablePayload?.status===true};
+     }
     }
    }
    await eliteAdmin.from("elite_agency_authorizations").update(patch).eq("id",tokenRow.id);
@@ -90,10 +98,23 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
    await eliteAdmin.from("elite_agency_authorizations").update({status:"manual_review",refund_status:"failed",refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),refund_failed:true},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
    return json({received:true,agency_tokenization:"refund_failed_manual_review"});
   }
+  const secureBundle=await encryptAuthorizationBundle(eliteAdmin,{authorization_code:String(authorization?.authorization_code??""),subscription_email_token:""});
+  const secureInsert=await eliteAdmin.from("elite_paystack_authorizations").upsert({
+   checkout_reference:tokenRow.checkout_reference,customer_email:tokenRow.email,
+   authorization_ciphertext:secureBundle.ciphertext,authorization_iv:secureBundle.iv,encryption_key_version:"v1",
+   reusable:authorization?.reusable===true,card_type:authorization?.card_type??null,last4:authorization?.last4??null,
+   exp_month:authorization?.exp_month??null,exp_year:authorization?.exp_year??null,bank:authorization?.bank??null,
+   country_code:authorization?.country_code??null,signature_hash:authorization?.signature?await sha256(String(authorization.signature)):null,
+   verification_transaction_reference:tokenRef,refund_reference:refundReference||null,
+   refund_status:String(refundPayload?.data?.status??"pending"),subscription_status:"pending",
+   recurring_consent_at:new Date().toISOString(),recurring_consent_version:"agency-tokenization-v1",
+   verified_at:verified?.paid_at??new Date().toISOString(),user_id:tokenRow.user_id,offer_slug:tokenRow.offer_slug,
+   paystack_plan_code:tokenRow.paystack_plan_code,paystack_customer_code:customer?.customer_code?String(customer.customer_code):null
+  },{onConflict:"checkout_reference"});
+  if(secureInsert.error)throw secureInsert.error;
   const {error:refundPersistError}=await eliteAdmin.from("elite_agency_authorizations").update({
    status:"refund_pending",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
    paystack_customer_code:customer?.customer_code?String(customer.customer_code):null,
-   authorization_code:authorization?.authorization_code?String(authorization.authorization_code):null,
    metadata:{...(tokenRow.metadata??{}),authorization_reusable:authorization?.reusable===true}
   ,updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
   if(refundPersistError)throw refundPersistError;
@@ -110,8 +131,8 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
   const now=new Date().toISOString();
   const {error:tokenUpdateError}=await eliteAdmin.from("elite_agency_authorizations").update({
    status:"scheduled",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
-   paystack_customer_code:String(customer.customer_code),authorization_code:String(authorization.authorization_code),
-   paystack_subscription_code:subscriptionCode,subscription_email_token:String(subscriptionPayload.data.email_token??""),subscription_start_at:startAt.toISOString(),
+   paystack_customer_code:String(customer.customer_code),
+   paystack_subscription_code:subscriptionCode,subscription_start_at:startAt.toISOString(),
    metadata:{...(tokenRow.metadata??{}),authorization_reusable:true,tokenization_paid_at:verified?.paid_at??now,refund_response_status:refundPayload?.data?.status??null}
   ,updated_at:now}).eq("id",tokenRow.id);
   if(tokenUpdateError)throw tokenUpdateError;
