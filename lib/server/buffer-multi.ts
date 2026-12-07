@@ -142,12 +142,6 @@ export async function syncBufferConnection(connectionId: string, ownerUserId: st
     throw new HttpError(502, "Buffer account response did not include its organizations.");
   }
   const { url, serviceRoleKey } = supabaseConfig();
-  await rest(`buffer_oauth_connections?id=eq.${connectionId}`, "PATCH", {
-    account_id: account.id, account_email: account.email || null, account_name: account.name || null,
-    status: "connected", last_verified_at: new Date().toISOString(), last_error: null,
-    updated_at: new Date().toISOString(),
-  }, "return=minimal");
-
   const synced: Array<{ organizationId: string; name: string; channels: number }> = [];
   for (const org of account.organizations) {
     await rest("buffer_organizations?on_conflict=connection_id%2Corganization_id", "POST", [{
@@ -182,5 +176,10 @@ export async function syncBufferConnection(connectionId: string, ownerUserId: st
     }
     synced.push({ organizationId: org.id, name: org.name, channels: channels.length });
   }
+  await rest(`buffer_oauth_connections?id=eq.${connectionId}&owner_user_id=eq.${ownerUserId}`, "PATCH", {
+    account_id: account.id, account_email: account.email || null, account_name: account.name || null,
+    status: "connected", last_verified_at: new Date().toISOString(), last_error: null,
+    updated_at: new Date().toISOString(),
+  }, "return=minimal");
   return { account: { id: account.id, email: account.email, name: account.name }, organizations: synced };
 }
