@@ -76,7 +76,7 @@ Deno.serve(async (req: Request) => {
       return json(400, { error: "explicit_billing_and_refund_consent_required" }, origin);
     const { data: existingCheckout, error: existingCheckoutError } = await admin.from("elite_media_checkouts")
       .select("reference,status").eq("auth_user_id", user.id).eq("offer_slug", slug)
-      .in("status", ["authorization_pending", "refund_pending", "trialing"]).limit(1).maybeSingle();
+      .in("status", ["authorization_pending", "refund_pending", "authorization_refund_failed", "trialing"]).limit(1).maybeSingle();
     if (existingCheckoutError) throw existingCheckoutError;
     if (existingCheckout) return json(409, { error: "agency_subscription_already_pending", reference: existingCheckout.reference, status: existingCheckout.status }, origin);
     const email = user.email.trim().toLowerCase().slice(0,255);
@@ -163,6 +163,7 @@ Deno.serve(async (req: Request) => {
     } catch (initializeError) {
       await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
       await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
+      await admin.from("payments").update({ status: "failed", reconciled: true, reconciled_at: new Date().toISOString() }).eq("paystack_ref", tokenizationReference);
       throw initializeError;
     }
     return json(200, { ok: true, authorization_url: transaction.authorization_url,
