@@ -185,18 +185,37 @@ Deno.serve(async (req: Request) => {
         updated_at: now,
       }, { onConflict: "checkout_reference", ignoreDuplicates: true });
       if (insertError) throw insertError;
-      const refund = await paystack("/refund", "POST", {
-        transaction: reference,
-        amount: expectedAmount,
-        customer_note: "Elite NG refundable card authorization verification",
-        merchant_note: "Agency recurring authorization verification",
-      });
-      const refundReference = String(refund?.refund_reference ?? refund?.id ?? "");
+      const { data: authorizationRow, error: authorizationLookupError } = await admin.from("elite_paystack_authorizations")
+        .select("id,refund_reference,refund_status").eq("checkout_reference", checkoutReference).maybeSingle();
+      if (authorizationLookupError || !authorizationRow) throw new Error("agency_authorization_record_missing");
+      if (authorizationRow.refund_reference || ["processing", "processed"].includes(String(authorizationRow.refund_status))) {
+        return reply(200, { received: true, duplicate: true, refund_status: authorizationRow.refund_status });
+      }
+      const { data: refundClaim, error: refundClaimError } = await admin.from("elite_paystack_authorizations")
+        .update({ refund_status: "processing", updated_at: new Date().toISOString() })
+        .eq("id", authorizationRow.id).eq("refund_status", "pending").is("refund_reference", null)
+        .select("id").maybeSingle();
+      if (refundClaimError) throw refundClaimError;
+      if (!refundClaim) return reply(200, { received: true, duplicate: true, refund_status: "processing" });
+      let refund: any;
+      try {
+        refund = await paystack("/refund", "POST", {
+          transaction: reference,
+          amount: expectedAmount,
+          customer_note: "Elite NG refundable card authorization verification",
+          merchant_note: "Agency recurring authorization verification",
+        });
+      } catch (error) {
+        await admin.from("elite_paystack_authorizations").update({ refund_status: "pending", updated_at: new Date().toISOString() }).eq("id", authorizationRow.id);
+        throw error;
+      }
+      const refundReference = String(refund?.refund_reference ?? refund?.id ?? refund?.reference ?? "");
+      const refundState = String(refund?.status ?? "processing").toLowerCase();
       const { error: authUpdateError } = await admin.from("elite_paystack_authorizations").update({
         refund_reference: refundReference || null,
-        refund_status: String(refund?.status ?? "pending").toLowerCase(),
+        refund_status: refundReference && ["pending", "processing", "processed", "failed"].includes(refundState) ? refundState : "processing",
         updated_at: new Date().toISOString(),
-      }).eq("verification_transaction_reference", reference);
+      }).eq("id", authorizationRow.id);
       if (authUpdateError) throw authUpdateError;
       const { error: checkoutUpdateError } = await admin.from("elite_media_checkouts").update({
         status: "refund_pending",
