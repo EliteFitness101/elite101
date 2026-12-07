@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
     const planName = `ELITE:${slug}:${subscriptionAmountNgn}:monthly`;
     const plans = await paystack("/plan?perPage=100&interval=monthly", "GET");
     const existing = (Array.isArray(plans) ? plans : []).find((p: any) =>
-      p?.name === planName && Number(p?.amount) === subscriptionAmountKoboFor(subscriptionAmountNgn) &&
+      p?.name === planName && Number(p?.amount) === subscriptionAmountNgn * 100 &&
       p?.interval === "monthly" && p?.currency === "NGN");
     let planCode = existing?.plan_code ? String(existing.plan_code) : "";
     if (!planCode) {
@@ -161,7 +161,6 @@ Deno.serve(async (req: Request) => {
       });
       if (!transaction?.authorization_url) throw new Error("paystack_authorization_url_missing");
     } catch (initializeError) {
-      await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
       await admin.from("elite_media_checkouts").update({ status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
       await admin.from("resoflex_subscribers").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("reference", checkoutReference);
       throw initializeError;
