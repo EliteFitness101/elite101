@@ -80,6 +80,13 @@ if(event.event==="charge.success"&&eliteData?.metadata?.checkout_channel==="elit
   const refundPayload=await refundResponse.json().catch(()=>null);
   if(!refundResponse.ok||refundPayload?.status!==true)throw new Error("agency_tokenization_refund_rejected");
   const refundReference=String(refundPayload?.data?.refund_reference??refundPayload?.data?.reference??"");
+  const {error:refundPersistError}=await eliteAdmin.from("elite_agency_authorizations").update({
+   status:"refund_pending",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,
+   paystack_customer_code:customer?.customer_code?String(customer.customer_code):null,
+   authorization_code:authorization?.authorization_code?String(authorization.authorization_code):null,
+   metadata:{...(tokenRow.metadata??{}),authorization_reusable:authorization?.reusable===true}
+  ,updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
+  if(refundPersistError)throw refundPersistError;
   if(authorization?.reusable!==true||!authorization?.authorization_code||!customer?.customer_code){
    await eliteAdmin.from("elite_agency_authorizations").update({status:"authorization_failed_refunded",refund_status:String(refundPayload?.data?.status??"pending"),refund_reference:refundReference||null,metadata:{...(tokenRow.metadata??{}),authorization_reusable:false},updated_at:new Date().toISOString()}).eq("id",tokenRow.id);
    return json({received:true,agency_tokenization:"refunded_authorization_not_reusable"});
