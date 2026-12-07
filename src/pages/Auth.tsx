@@ -139,9 +139,28 @@ const Auth = () => {
         toast.success("Account created. Check your email for a verification link before signing in.");
         setTab("signin");
       } else if (data.user && data.session) {
-        if (!interestIntent.startsWith("elite-")) toast.success("Welcome to Elite NG!");
+        if (interestIntent.startsWith("elite-")) {
+          // Persist the selected offer before leaving Auth. The auth-state callback
+          // and role lookup are asynchronous; navigating first can unmount this
+          // screen before the signed-in-user effect records the request.
+          const intentKey = data.user.id + ":" + interestIntent;
+          handledEliteIntent.current = intentKey;
+          const { error: requestError } = await supabase.functions.invoke("elite-media-request", {
+            body: { intent: interestIntent },
+          });
+          if (requestError) {
+            handledEliteIntent.current = null;
+            toast.error("Your account was created, but the Elite request was not recorded. Stay signed in and retry.");
+            return;
+          }
+          toast.success(interestIntent === "elite-media-free-trial"
+            ? "Your 7-day pilot request is recorded. Complete your brief and required consents; access begins after approval and activation."
+            : "Your Elite Media offer request is recorded. Paid features activate after verified checkout.");
+        } else {
+          toast.success("Welcome to Elite NG!");
+        }
         await refreshRoles();
-        navigate(interestIntent.startsWith("elite-") ? "/dashboard/elite-media" : (parsed.data.role === "brand" ? "/onboarding/brand" : "/onboarding/model"), { replace: true });
+        navigate(checkoutReturnTo ?? (interestIntent.startsWith("elite-") ? "/dashboard/elite-media" : (parsed.data.role === "brand" ? "/onboarding/brand" : "/onboarding/model")), { replace: true });
       } else {
         toast.error("The account service returned no account confirmation. Please retry.");
       }
