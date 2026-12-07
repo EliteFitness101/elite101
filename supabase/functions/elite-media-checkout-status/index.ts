@@ -10,8 +10,10 @@ Deno.serve(async(req:Request)=>{
  try{
   const body=await req.json();const reference=String(body?.reference??"").trim();
   if(!/^ELITE-[A-Z0-9-]{12,80}$/i.test(reference))return new Response(JSON.stringify({error:"invalid_reference"}),{status:400,headers});
-  const {data,error}=await admin.from("elite_media_checkouts").select("status,offer_name,amount_ngn,billing_interval,paid_at,updated_at").eq("reference",reference).maybeSingle();
+  const {data,error}=await admin.from("elite_media_checkouts").select("status,offer_name,amount_ngn,billing_interval,paid_at,updated_at,metadata").eq("reference",reference).maybeSingle();
   if(error)throw error;if(!data)return new Response(JSON.stringify({error:"checkout_not_found"}),{status:404,headers});
-  return new Response(JSON.stringify({status:data.status,offer_name:data.offer_name,amount_ngn:data.amount_ngn,currency:"NGN",billing_interval:data.billing_interval,paid_at:data.paid_at,updated_at:data.updated_at}),{status:200,headers});
+  const {data:authorization,error:authorizationError}=await admin.from("elite_paystack_authorizations").select("refund_status,subscription_status,trial_started_at,first_charge_at").eq("checkout_reference",reference).maybeSingle();
+  if(authorizationError)throw authorizationError;
+  return new Response(JSON.stringify({status:data.status,offer_name:data.offer_name,amount_ngn:data.amount_ngn,currency:"NGN",billing_interval:data.billing_interval,paid_at:data.paid_at,updated_at:data.updated_at,authorization_amount_ngn:data.metadata?.authorization_amount_ngn??null,refund_status:authorization?.refund_status??null,subscription_status:authorization?.subscription_status??null,trial_started_at:authorization?.trial_started_at??null,first_charge_at:authorization?.first_charge_at??null}),{status:200,headers});
  }catch(e){console.error("elite-media-checkout-status",String(e));return new Response(JSON.stringify({error:"status_unavailable"}),{status:500,headers});}
 });

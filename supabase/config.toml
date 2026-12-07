@@ -44,3 +44,6 @@ verify_jwt = true
 
 [functions.public-model-photo-urls]
 verify_jwt = false
+
+[functions.elite-agency-authorization-webhook]
+verify_jwt = false

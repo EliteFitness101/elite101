@@ -1,0 +1,2 @@
+alter table public.elite_paystack_authorizations
+  drop constraint if exists elite_paystack_authorizations_reusable_check;
