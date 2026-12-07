@@ -89,7 +89,7 @@ export default function EliteCheckout() {
     const timer = window.setInterval(check, 2500);
     void check();
     return () => { active = false; window.clearInterval(timer); };
-  }, [isReturn, returnedReference]);
+  }, [isReturn, returnedReference, agencyTokenizationReturn]);
 
   const currency = useMemo(() => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }), []);
   async function prepareCheckout(event: FormEvent<HTMLFormElement>) {
