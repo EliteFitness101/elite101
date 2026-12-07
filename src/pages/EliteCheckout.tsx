@@ -81,7 +81,7 @@ export default function EliteCheckout() {
       if (!active) return;
       if (!invokeError && data && typeof data.status === "string") setPaymentStatus(data as CheckoutStatus);
       attempts += 1;
-      if (attempts >= 10 || (data?.status && !["pending"].includes(data.status))) {
+      if (attempts >= 10 || (data?.status && !["pending", "processing", "refund_pending"].includes(data.status))) {
         window.clearInterval(timer);
         setCheckingStatus(false);
       }
@@ -150,13 +150,6 @@ export default function EliteCheckout() {
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><ShieldCheck className="h-7 w-7 text-[#e9c979]" /><h1 className="mt-4 text-3xl font-semibold">Verify your email first.</h1><p className="mt-3 text-sm leading-6 text-white/60">Checkout is available after your Elite account email is verified. Complete the verification link, then return to this offer.</p><Link to="/auth" className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Open account sign-in</Link></div>
           ) : offer && !requestReady ? (
             <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6"><LoaderCircle className="h-7 w-7 animate-spin text-[#e9c979]" /><h1 className="mt-4 text-2xl font-semibold">{requestError ? "Offer request needs attention." : "Preparing your account."}</h1><p className="mt-3 text-sm leading-6 text-white/60">{requestError || "Preparing your selected offer against your verified Elite account before checkout."}</p>{requestError && <Link to={`/auth?role=${offerRole}&intent=${offerIntent}&returnTo=${encodeURIComponent(`/checkout?offer=${slug}`)}`} className="mt-5 inline-flex text-sm text-[#f4d58b] underline">Retry request and return to checkout</Link>}</div>
-          ) : offer && agencyAuthorizationRequired ? (
-            <div className="elite-glass mt-7 max-w-xl rounded-3xl p-6 sm:p-8">
-              <ShieldCheck className="h-7 w-7 text-[#e9c979]" />
-              <h1 className="mt-4 text-3xl font-semibold">Secure card verification is required.</h1>
-              <p className="mt-3 text-sm leading-7 text-white/65">Use Paystack-hosted card checkout for a $1-equivalent NGN authorization payment. We submit a full refund against that same transaction, then schedule your selected monthly plan to begin seven days after successful authorization. ResoFit never collects or stores your card number or CVV.</p>
-              <Link to="/monetization#offers" className="mt-6 inline-flex items-center gap-2 text-sm text-[#f4d58b]">Back to agency plans <ArrowRight className="h-4 w-4" /></Link>
-            </div>
           ) : offer ? (
             <>
               <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Complete your order.</h1>
