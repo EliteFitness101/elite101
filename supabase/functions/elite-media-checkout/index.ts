@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
     const requiresRecurringAuthorization = offer.interval === "monthly";
     if (requiresRecurringAuthorization && body?.recurring_consent !== true)
       return json(400, { error: "recurring_consent_required" }, origin);
-    if (isAgency) {
+    if (requiresRecurringAuthorization) {
       const { data: encryptionKey, error: encryptionKeyError } = await admin.rpc("chatb2k_get_runtime_secret", { p_name: "PAYSTACK_AUTH_ENCRYPTION_KEY" });
       if (encryptionKeyError || typeof encryptionKey !== "string" || !/^[0-9a-f]{64}$/i.test(encryptionKey))
         return json(503, { error: "agency_card_authorization_not_configured" }, origin);
@@ -102,7 +102,7 @@ Deno.serve(async (req: Request) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || fullName.length < 2 || phone.length < 7)
       return json(400, { error: "valid_name_and_phone_required" }, origin);
     const authUserId: string = user.id;
-    if (isAgency) {
+    if (requiresRecurringAuthorization) {
       const { data: existingCheckout, error: existingCheckoutError } = await admin.from("elite_media_checkouts")
         .select("reference,status").eq("auth_user_id", authUserId).eq("offer_slug", slug)
         .in("status", ["authorization_pending", "refund_pending", "authorization_refund_failed", "trialing"]).limit(1).maybeSingle();
@@ -118,7 +118,7 @@ Deno.serve(async (req: Request) => {
     const fx = await getNgnPerUsd();
     const amountNgn = Math.round(offer.usd * fx.rate);
     const amountKobo = amountNgn * 100;
-    const authorizationAmountNgn = isAgency ? Math.max(50, Math.round(fx.rate)) : amountNgn;
+    const authorizationAmountNgn = requiresRecurringAuthorization ? Math.max(50, Math.round(fx.rate)) : amountNgn;
     const transactionAmountKobo = authorizationAmountNgn * 100;
     const reference = `ELITE-${Date.now()}-${crypto.randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase()}`;
     let planCode: string | null = null;
@@ -139,13 +139,13 @@ Deno.serve(async (req: Request) => {
       }
     }
     const metadata = {
-      checkout_channel: isAgency ? "elite_recurring_card_auth" : "elite_media_paystack",
+      checkout_channel: requiresRecurringAuthorization ? "elite_recurring_card_auth" : "elite_media_paystack",
       checkout_reference: reference, sku: `ELITE-${slug.toUpperCase()}`,
-      authorization_amount_ngn: isAgency ? authorizationAmountNgn : null,
-      authorization_amount_kobo: isAgency ? transactionAmountKobo : null,
-      recurring_consent: isAgency,
-      recurring_consent_at: isAgency ? new Date().toISOString() : null,
-      recurring_consent_version: isAgency ? "elite-recurring-v2" : null,
+      authorization_amount_ngn: requiresRecurringAuthorization ? authorizationAmountNgn : null,
+      authorization_amount_kobo: requiresRecurringAuthorization ? transactionAmountKobo : null,
+      recurring_consent: requiresRecurringAuthorization,
+      recurring_consent_at: requiresRecurringAuthorization ? new Date().toISOString() : null,
+      recurring_consent_version: requiresRecurringAuthorization ? "elite-recurring-v2" : null,
       product_name: offer.name, offer_slug: slug, billing_interval: offer.interval,
       amount_usd_listed: offer.usd, amount_ngn: amountNgn, fx_rate_ngn_per_usd: fx.rate,
       fx_source_updated_at: fx.updatedAt, paystack_plan_code: planCode, auth_user_id: authUserId,
@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
       reference, auth_user_id: authUserId, email, full_name: fullName, phone,
       offer_slug: slug, offer_name: offer.name, amount_ngn: amountNgn,
       billing_interval: offer.interval, paystack_plan_code: planCode,
-      status: isAgency ? "authorization_pending" : "pending", metadata,
+      status: requiresRecurringAuthorization ? "authorization_pending" : "pending", metadata,
     });
     if (checkoutErr) throw new Error("checkout_persistence_failed");
     const rsid = `ELITE-${crypto.randomUUID().slice(0, 12).toUpperCase()}`;
@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
     }
     const { error: paymentErr } = await admin.from("payments").insert({
       user_id: authUserId, amount: authorizationAmountNgn, currency: "NGN", status: "pending",
-      plan_type: isAgency ? "Agency refundable card authorization" : offer.name,
+      plan_type: requiresRecurringAuthorization ? "Recurring refundable card authorization" : offer.name,
       paystack_ref: reference, rsid, customer_email: email,
       product_sku: metadata.sku, funnel_origin: "elite_media",
       gross_amount: transactionAmountKobo,
@@ -193,7 +193,7 @@ Deno.serve(async (req: Request) => {
       ] },
       channels: offer.interval === "monthly" ? ["card"] : ["card", "bank", "ussd", "bank_transfer", "mobile_money"],
     };
-    if (planCode && !isAgency) payBody.plan = planCode;
+    if (planCode && !requiresRecurringAuthorization) payBody.plan = planCode;
     let transaction: any;
     try {
       transaction = await paystack("/transaction/initialize", "POST", payBody);
@@ -209,9 +209,9 @@ Deno.serve(async (req: Request) => {
       ok: true, reference, authorization_url: transaction.authorization_url,
       offer: offer.name, billing_interval: offer.interval, amount_ngn: amountNgn,
       currency: "NGN", fx_rate_ngn_per_usd: fx.rate, fx_source_updated_at: fx.updatedAt,
-      authorization_amount_ngn: isAgency ? authorizationAmountNgn : null,
-      recurring_amount_ngn: isAgency ? amountNgn : null,
-      trial_days: isAgency ? 7 : null,
+      authorization_amount_ngn: requiresRecurringAuthorization ? authorizationAmountNgn : null,
+      recurring_amount_ngn: requiresRecurringAuthorization ? amountNgn : null,
+      trial_days: requiresRecurringAuthorization ? 7 : null,
     }, origin);
   } catch (error) {
     console.error("elite-media-checkout failed", String(error));
