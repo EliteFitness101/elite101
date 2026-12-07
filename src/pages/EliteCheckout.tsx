@@ -49,11 +49,6 @@ export default function EliteCheckout() {
       setRequestReady(false);
       return;
     }
-    if (agencyAuthorizationRequired) {
-      setRequestReady(true);
-      setRequestError("");
-      return;
-    }
     let active = true;
     setRequestReady(false);
     setRequestError("");
