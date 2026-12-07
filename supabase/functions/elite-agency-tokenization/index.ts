@@ -60,9 +60,9 @@ Deno.serve(async (req: Request) => {
       if (authorizationError) throw authorizationError;
       if (!authorization) return json(200, { ok: true, status: "pending", refund_status: null }, origin);
       const { data: checkout, error: checkoutError } = await admin.from("elite_media_checkouts")
-        .select("status,offer_name,amount_ngn,billing_interval").eq("reference", authorization.checkout_reference).maybeSingle();
+        .select("status,offer_name,amount_ngn,billing_interval,auth_user_id").eq("reference", authorization.checkout_reference).maybeSingle();
       if (checkoutError) throw checkoutError;
-      if (!checkout) return json(200, { ok: true, status: "pending", refund_status: authorization.refund_status }, origin);
+      if (!checkout || checkout.auth_user_id !== user.id) return json(404, { error: "authorization_not_found" }, origin);
       const status = checkout.status === "trialing" && authorization.refund_status === "processed" && authorization.subscription_status === "active"
         ? "scheduled" : checkout.status === "authorization_refund_failed" ? "manual_review" : checkout.status;
       return json(200, { ok: true, status, offer_name: checkout.offer_name, amount_ngn: checkout.amount_ngn,
@@ -175,4 +175,3 @@ Deno.serve(async (req: Request) => {
     return json(502, { error: "agency_tokenization_initialization_failed" }, origin);
   }
 });
-function subscriptionAmountKoboFor(amountNgn: number) { return amountNgn * 100; }
