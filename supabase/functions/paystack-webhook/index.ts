@@ -126,15 +126,16 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const email=String(data.customer?.email??"").trim().toLowerCase();
     if(!reference||!checkoutReference)return {status:422,body:{error:"authorization_failure_reference_missing"}};
     const {data:checkout,error:checkoutError}=await admin.from("elite_media_checkouts")
-      .select("reference,email,metadata").eq("reference",checkoutReference).maybeSingle();
+      .select("reference,email,metadata,status").eq("reference",checkoutReference).maybeSingle();
     if(checkoutError)throw checkoutError;
     if(!checkout||(email&&checkout.email!==email))return {status:404,body:{error:"agency_checkout_not_found"}};
+    if(checkout.status!=="authorization_pending")return {status:200,body:{received:true,ignored:true}};
     const now=new Date().toISOString();
     const {error:checkoutUpdateError}=await admin.from("elite_media_checkouts").update({
       status:"authorization_failed",
       metadata:{...(checkout.metadata??{}),authorization_failed_at:now,authorization_failure_reference:reference},
       updated_at:now
-    }).eq("reference",checkoutReference);
+    }).eq("reference",checkoutReference).eq("status","authorization_pending");
     if(checkoutUpdateError)throw checkoutUpdateError;
     const {error:subscriberUpdateError}=await admin.from("resoflex_subscribers")
       .update({payment_status:"failed",updated_at:now}).eq("reference",checkoutReference);
@@ -142,7 +143,7 @@ async function handleAgencyAuthorizationEvent(event:any,admin:any){
     const {error:paymentUpdateError}=await admin.from("payments").update({
       status:"failed",reconciled:true,reconciled_at:now,
       metadata:{checkout_channel:"elite_agency_card_auth",checkout_reference:checkoutReference,authorization_failed:true}
-    }).eq("paystack_ref",reference);
+    }).eq("paystack_ref",reference).eq("status","pending");
     if(paymentUpdateError)throw paymentUpdateError;
     return {status:200,body:{received:true,authorization_status:"failed"}};
   }
