@@ -38,9 +38,18 @@ export async function completeBufferOAuthConnection(connectionId: string, code: 
     body: JSON.stringify({
       ...encrypted, token_type: tokens.token_type || "Bearer", scope: tokens.scope || "",
       expires_at: new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString(),
-      status: "connected", connected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      status: "pending", connected_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString(),
     }),
   });
   if (!saved.ok) throw new HttpError(502, "Buffer credentials were received but could not be stored.");
-  return await syncBufferConnection(connectionId, pending[0].owner_user_id);
+  try {
+    return await syncBufferConnection(connectionId, pending[0].owner_user_id);
+  } catch (error) {
+    await fetch(`${url}/rest/v1/buffer_oauth_connections?id=eq.${connectionId}&owner_user_id=eq.${pending[0].owner_user_id}`, {
+      method: "PATCH",
+      headers: { apikey: serviceRoleKey, authorization: `Bearer ${serviceRoleKey}`, "Content-Type": "application/json", Prefer: "return=minimal" },
+      body: JSON.stringify({ status: "error", last_error: "Buffer account synchronization did not complete. Retry the connection sync.", updated_at: new Date().toISOString() }),
+    }).catch(() => undefined);
+    throw error;
+  }
 }
