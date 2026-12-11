@@ -236,142 +236,185 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="absolute top-6 left-6">
-        <Link to="/" className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-gold" />
-          <span className="font-display text-xl">ELITE <span className="text-gradient-gold">NG</span></span>
+    <main className="relative min-h-screen overflow-hidden bg-[#08080b] px-4 py-24 text-[#f7f3e8] sm:px-6 lg:px-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-40 top-10 h-96 w-96 rounded-full bg-[#c9a64b]/10 blur-[110px]" />
+        <div className="absolute -right-32 bottom-0 h-[30rem] w-[30rem] rounded-full bg-[#8b6d2d]/10 blur-[130px]" />
+        <div className="absolute inset-0 opacity-[0.12]" style={{ backgroundImage: "linear-gradient(rgba(212,175,55,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(212,175,55,.12) 1px, transparent 1px)", backgroundSize: "64px 64px", maskImage: "linear-gradient(to bottom, black, transparent 85%)" }} />
+      </div>
+
+      <header className="absolute inset-x-0 top-0 z-10 mx-auto flex max-w-7xl items-center justify-between px-5 py-6 sm:px-8">
+        <Link to="/" className="group flex items-center gap-3" aria-label="Elite NG home">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#d4af37]/40 bg-[#d4af37]/10 text-[#e2c36b] shadow-[0_0_30px_rgba(212,175,55,.12)]">
+            <Sparkles className="h-5 w-5" />
+          </span>
+          <span className="leading-none">
+            <span className="block font-display text-2xl tracking-[.12em]">ELITE <span className="text-[#d4af37]">NG</span></span>
+            <span className="mt-1 block text-[9px] uppercase tracking-[.28em] text-white/40">Talent • Media • Growth</span>
+          </span>
         </Link>
-      </div>
-      <div className="w-full max-w-md glass-strong rounded-3xl p-8">
-        <h1 className="font-display text-3xl text-center mb-2">Welcome</h1>
-        <p className="text-center text-muted-foreground text-sm mb-6">
-          {intentLabels[interestIntent]} · Africa's ResoFlex™ powered talent marketplace
-        </p>
+        <Link to="/" className="rounded-full border border-white/10 px-4 py-2 text-xs font-medium text-white/65 transition hover:border-[#d4af37]/50 hover:text-[#e2c36b]">Back to Elite</Link>
+      </header>
 
-        {interestIntent.startsWith("elite-") && !resetMode && (
-          <section aria-label="Selected Elite Media offer" className="mb-6 rounded-2xl border border-gold/35 bg-gold/5 p-4">
-            <p className="text-sm font-semibold text-foreground">Your Elite Media request</p>
-            {interestIntent === "elite-media-free-trial" ? (
-              <>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">Request the free 7-day pilot. After account verification, complete your customer brief and required consents. The team reviews the request and activates the trial; no paid subscription is created.</p>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">No automatic paid subscription. Trial access begins only after the brief and required consents are complete, the request is approved, and the team activates the 7-day trial. Social publishing is available only where a supported integration is connected and verified.</p>
-              </>
-            ) : (
-              <>
-                <p className="mt-2 text-sm leading-6 text-muted-foreground">Your selected offer is attached to this signup request so the team can follow up about scope, availability, and the applicable checkout terms.</p>
-                <p className="mt-2 text-xs leading-5 text-muted-foreground">No payment is taken on this screen. Price, deliverables, taxes, and cancellation terms must be confirmed before checkout.</p>
-              </>
-            )}
-          </section>
-        )}
-
-        {verificationEmail && !resetMode && (
-          <div role="status" aria-live="polite" className="mb-6 rounded-xl border border-gold/40 bg-gold/10 p-4 text-sm">
-            <h2 className="mb-1 font-semibold text-foreground">Check your email to verify your account</h2>
-            <p className="text-muted-foreground">
-              We sent a verification link to <strong className="break-all text-foreground">{verificationEmail}</strong>.
-              Open that link before signing in. If it is not in your inbox, check your spam or junk folder.
-            </p>
-            <button type="button" onClick={() => { setTab("signin"); setVerificationEmail(null); }} className="mt-3 text-gold underline underline-offset-4">
-              I have verified my email — continue to sign in
-            </button>
+      <div className="relative z-[1] mx-auto grid w-full max-w-7xl items-stretch gap-6 lg:grid-cols-[1.02fr_.98fr] lg:gap-8">
+        <section className="relative hidden min-h-[720px] overflow-hidden rounded-[2rem] border border-[#d4af37]/20 bg-[linear-gradient(145deg,rgba(28,25,19,.98),rgba(10,10,13,.98)_58%,rgba(18,16,12,.98))] p-10 shadow-[0_35px_100px_rgba(0,0,0,.45)] lg:flex lg:flex-col lg:justify-between xl:p-14">
+          <div aria-hidden="true" className="absolute -right-28 top-24 h-96 w-96 rounded-full border border-[#d4af37]/20">
+            <div className="absolute inset-8 rounded-full border border-[#d4af37]/15" />
+            <div className="absolute inset-16 rounded-full border border-[#d4af37]/10" />
+            <div className="absolute inset-24 rounded-full bg-[#d4af37]/[.06] blur-2xl" />
           </div>
-        )}
+          <div className="relative">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#d4af37]/30 bg-[#d4af37]/[.07] px-4 py-2 text-[10px] font-semibold uppercase tracking-[.24em] text-[#e2c36b]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d4af37]" /> Africa's ResoFlex™ powered talent marketplace
+            </span>
+            <p className="mt-12 max-w-xl font-display text-6xl leading-[.98] tracking-wide xl:text-7xl">Make your next move <span className="text-[#d4af37]">count.</span></p>
+            <p className="mt-6 max-w-lg text-base leading-8 text-white/55">A considered space for talent, brands and ambitious teams to connect, create and grow with purpose.</p>
+          </div>
 
-        {resetMode ? (
-          <form onSubmit={onUpdatePassword} className="space-y-4">
-            <h2 className="text-xl text-center">Set a new password</h2>
-            <p className="text-sm text-muted-foreground text-center">Choose a strong password of at least 8 characters.</p>
-            <div>
-              <Label>New password</Label>
-              <div className="relative">
-                <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 8 characters" autoComplete="new-password" required />
-                <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+          <div className="relative my-10 grid grid-cols-2 gap-3">
+            <div className="rounded-2xl border border-white/10 bg-white/[.035] p-5 backdrop-blur-xl">
+              <span className="text-[10px] uppercase tracking-[.2em] text-[#d4af37]">For talent</span>
+              <p className="mt-3 text-lg font-semibold">Build your presence.</p>
+              <p className="mt-2 text-xs leading-6 text-white/45">Showcase your profile, discover opportunities and develop your creator journey.</p>
             </div>
-            <Button type="submit" disabled={loading} className="w-full bg-gold text-primary-foreground">{loading ? "Updating..." : "Update password"}</Button>
-          </form>
-        ) : (
-        <Tabs value={tab} onValueChange={(v) => setTab(v as "signup" | "signin")}>
-          <TabsList className="grid grid-cols-2 w-full mb-6">
-            <TabsTrigger value="signup">Sign up</TabsTrigger>
-            <TabsTrigger value="signin">Sign in</TabsTrigger>
-          </TabsList>
+            <div className="rounded-2xl border border-[#d4af37]/25 bg-[#d4af37]/[.06] p-5 backdrop-blur-xl">
+              <span className="text-[10px] uppercase tracking-[.2em] text-[#d4af37]">For brands</span>
+              <p className="mt-3 text-lg font-semibold">Move your brand forward.</p>
+              <p className="mt-2 text-xs leading-6 text-white/45">Find talent and explore managed media support for your next campaign.</p>
+            </div>
+          </div>
+          <div className="relative flex items-center justify-between border-t border-white/10 pt-6 text-[10px] uppercase tracking-[.18em] text-white/35">
+            <span>ResoFlex™ ecosystem</span><span>Connect · Create · Elevate</span>
+          </div>
+        </section>
 
-          <TabsContent value="signup">
-            <form onSubmit={onSignUp} className="space-y-4">
-              <div className="grid grid-cols-2 gap-2">
-                {(["model", "brand"] as const).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRole(r)}
-                    className={`rounded-xl p-3 text-sm capitalize border transition ${
-                      role === r
-                        ? "bg-gold text-primary-foreground border-gold glow-gold"
-                        : "glass border-border hover:border-gold/40"
-                    }`}
-                  >
-                    I'm a {r}
-                  </button>
-                ))}
+        <section className="mx-auto w-full max-w-2xl rounded-[2rem] border border-[#d4af37]/20 bg-[linear-gradient(155deg,rgba(24,23,22,.96),rgba(11,11,14,.98)_60%)] p-5 shadow-[0_35px_100px_rgba(0,0,0,.55)] backdrop-blur-2xl sm:p-8 lg:my-auto lg:p-10">
+          <div className="mb-7 text-center lg:text-left">
+            <p className="text-[10px] font-semibold uppercase tracking-[.25em] text-[#d4af37]">Your next chapter starts here</p>
+            <h1 className="mt-3 font-display text-4xl tracking-wide sm:text-5xl">Welcome to <span className="text-[#d4af37]">Elite.</span></h1>
+            <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-white/50 lg:mx-0">
+              {intentLabels[interestIntent]} · Africa's ResoFlex™ powered talent marketplace
+            </p>
+          </div>
+
+          {interestIntent.startsWith("elite-") && !resetMode && (
+            <section aria-label="Selected Elite Media offer" className="mb-7 rounded-2xl border border-[#d4af37]/35 bg-[linear-gradient(120deg,rgba(212,175,55,.11),rgba(255,255,255,.025))] p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[.22em] text-[#d4af37]">Selected service</p>
+                  <h2 className="mt-2 text-lg font-semibold text-white">{intentLabels[interestIntent]}</h2>
+                </div>
+                <span className="rounded-full border border-[#d4af37]/30 px-3 py-1 text-[9px] uppercase tracking-[.15em] text-[#e2c36b]">Request attached</span>
               </div>
+              {interestIntent === "elite-media-free-trial" ? (
+                <>
+                  <p className="mt-3 text-sm leading-6 text-white/60">Request the free 7-day pilot. After account verification, complete your customer brief and required consents. The team reviews the request and activates the trial; no paid subscription is created.</p>
+                  <p className="mt-2 text-xs leading-5 text-white/40">No automatic paid subscription. Trial access begins only after the brief and required consents are complete, the request is approved, and the team activates the 7-day trial. Social publishing is available only where a supported integration is connected and verified.</p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-3 text-sm leading-6 text-white/60">Your selected offer is attached to this signup request so the team can follow up about scope, availability and applicable checkout terms.</p>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className="rounded-xl border border-white/10 bg-black/20 p-3"><span className="block text-[9px] uppercase tracking-[.15em] text-white/35">Payment</span><span className="mt-1 block text-xs font-medium text-white/75">Not collected here</span></div>
+                    <div className="rounded-xl border border-white/10 bg-black/20 p-3"><span className="block text-[9px] uppercase tracking-[.15em] text-white/35">Next step</span><span className="mt-1 block text-xs font-medium text-white/75">Review & checkout</span></div>
+                  </div>
+                  <p className="mt-3 text-[11px] leading-5 text-white/40">Price, deliverables, taxes and cancellation terms must be confirmed before checkout.</p>
+                </>
+              )}
+            </section>
+          )}
+
+          {verificationEmail && !resetMode && (
+            <div role="status" aria-live="polite" className="mb-6 rounded-2xl border border-[#d4af37]/40 bg-[#d4af37]/10 p-4 text-sm">
+              <h2 className="mb-1 font-semibold text-white">Verify your email address</h2>
+              <p className="text-white/60">We sent a verification link to <strong className="break-all text-white">{verificationEmail}</strong>. Open it before signing in. Check your spam or junk folder if it does not appear.</p>
+              <button type="button" onClick={() => { setTab("signin"); setVerificationEmail(null); }} className="mt-3 text-[#e2c36b] underline underline-offset-4">I have verified my email — continue</button>
+            </div>
+          )}
+
+          {resetMode ? (
+            <form onSubmit={onUpdatePassword} className="space-y-5">
+              <h2 className="text-center text-xl font-semibold">Set a new password</h2>
+              <p className="text-center text-sm text-white/45">Choose a strong password of at least 8 characters.</p>
               <div>
-                <Label>Display name</Label>
-                <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your name or brand" required />
-              </div>
-              <div>
-                <Label>Email</Label>
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              </div>
-              <div>
-                <Label>Password</Label>
+                <Label className="mb-2 block text-xs uppercase tracking-[.14em] text-white/60">New password</Label>
                 <div className="relative">
-                  <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 8 characters" autoComplete="new-password" required />
-                  <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
+                  <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" autoComplete="new-password" required className="h-12 rounded-xl border-white/10 bg-black/30 text-white placeholder:text-white/25" />
+                  <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
                 </div>
               </div>
-              <Button type="submit" disabled={loading} className="w-full bg-gold text-primary-foreground hover:opacity-90 glow-gold">
-                {loading ? "Creating..." : `Create ${role} account`}
-              </Button>
+              <Button type="submit" disabled={loading} className="h-12 w-full rounded-xl bg-[#d4af37] font-semibold text-[#11100c] hover:bg-[#e5c65e]">{loading ? "Updating…" : "Update password"}</Button>
             </form>
-          </TabsContent>
+          ) : (
+            <Tabs value={tab} onValueChange={(v) => setTab(v as "signup" | "signin")} className="w-full">
+              <TabsList className="mb-6 grid h-12 w-full grid-cols-2 rounded-xl border border-white/10 bg-black/30 p-1">
+                <TabsTrigger value="signup" className="rounded-lg text-sm data-[state=active]:bg-[#d4af37] data-[state=active]:text-[#11100c]">Create account</TabsTrigger>
+                <TabsTrigger value="signin" className="rounded-lg text-sm data-[state=active]:bg-[#d4af37] data-[state=active]:text-[#11100c]">Sign in</TabsTrigger>
+              </TabsList>
 
-          <TabsContent value="signin">
-            <form onSubmit={onSignIn} className="space-y-4">
-              <div>
-                <Label>Email</Label>
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-              </div>
-              <div>
-                <Label>Password</Label>
-                <div className="relative">
-                  <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-                  <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-              <Button type="submit" disabled={loading} className="w-full bg-gold text-primary-foreground hover:opacity-90">
-                {loading ? "Signing in..." : "Sign in"}
-              </Button>
-              <div className="flex items-center justify-between text-sm">
-                <button type="button" onClick={onForgotPassword} disabled={loading || resetRequested} className="text-gold underline-offset-4 hover:underline disabled:opacity-60">
-                  {resetRequested ? "Reset link requested" : "Forgot password?"}
-                </button>
-                <button type="button" onClick={() => { setTab("signup"); setResetRequested(false); }} className="text-muted-foreground hover:text-foreground">Create account</button>
-              </div>
-            </form>
-          </TabsContent>
-        </Tabs>
-        )}
+              <TabsContent value="signup">
+                <form onSubmit={onSignUp} className="space-y-5">
+                  <div>
+                    <div className="mb-3 flex items-center justify-between"><Label className="text-xs uppercase tracking-[.14em] text-white/60">I am joining as</Label><span className="text-[10px] text-white/35">Choose your account type</span></div>
+                    <div className="grid grid-cols-2 gap-3">
+                      {(["model", "brand"] as const).map((r) => (
+                        <button key={r} type="button" aria-pressed={role === r} onClick={() => setRole(r)} className={"group rounded-2xl border p-4 text-left transition duration-200 " + (role === r ? "border-[#d4af37]/70 bg-[#d4af37]/[.12] shadow-[0_0_28px_rgba(212,175,55,.10)]" : "border-white/10 bg-white/[.025] hover:border-white/25")}>
+                          <span className={"mb-3 flex h-9 w-9 items-center justify-center rounded-xl text-sm " + (role === r ? "bg-[#d4af37] text-black" : "bg-white/10 text-white/65")}>{r === "brand" ? "B" : "M"}</span>
+                          <span className="block text-sm font-semibold capitalize text-white">{r === "brand" ? "I'm a Brand" : "I'm a Model"}</span>
+                          <span className="mt-1 block text-[11px] leading-5 text-white/40">{r === "brand" ? "For businesses, agencies and campaign teams" : "For models, creators and emerging talent"}</span>
+                          <span className={"mt-3 block text-[9px] font-semibold uppercase tracking-[.16em] " + (role === r ? "text-[#e2c36b]" : "text-white/25")}>{role === r ? "Selected" : "Select account"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-[.14em] text-white/60">Display name</Label>
+                    <Input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your name or business name" required autoComplete="name" className="h-12 rounded-xl border-white/10 bg-black/30 text-white placeholder:text-white/25" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-[.14em] text-white/60">Email address</Label>
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="email" className="h-12 rounded-xl border-white/10 bg-black/30 text-white placeholder:text-white/25" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-[.14em] text-white/60">Password</Label>
+                    <div className="relative">
+                      <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" required className="h-12 rounded-xl border-white/10 bg-black/30 pr-11 text-white placeholder:text-white/25" />
+                      <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                    </div>
+                    <p className="text-[10px] text-white/35">Use 8–72 characters. Keep your password private.</p>
+                  </div>
+                  <Button type="submit" disabled={loading} className="h-13 w-full rounded-xl bg-[linear-gradient(110deg,#b99535,#e5c65e)] py-6 text-sm font-bold text-[#11100c] shadow-[0_10px_35px_rgba(212,175,55,.18)] transition hover:brightness-110">
+                    {loading ? "Creating your account…" : "Create " + role + " account"}
+                  </Button>
+                  <p className="text-center text-[10px] leading-5 text-white/35">By creating an account, you agree to use the platform responsibly. Your selected offer remains subject to review and the terms shown before checkout.</p>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="signin">
+                <form onSubmit={onSignIn} className="space-y-5">
+                  <div className="space-y-2"><Label className="text-xs uppercase tracking-[.14em] text-white/60">Email address</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" required autoComplete="email" className="h-12 rounded-xl border-white/10 bg-black/30 text-white placeholder:text-white/25" /></div>
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-[.14em] text-white/60">Password</Label>
+                    <div className="relative">
+                      <Input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required className="h-12 rounded-xl border-white/10 bg-black/30 pr-11 text-white" />
+                      <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-white/45">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+                    </div>
+                  </div>
+                  <Button type="submit" disabled={loading} className="h-12 w-full rounded-xl bg-[#d4af37] font-semibold text-[#11100c] hover:bg-[#e5c65e]">{loading ? "Signing in…" : "Sign in securely"}</Button>
+                  <div className="flex items-center justify-between text-xs">
+                    <button type="button" onClick={onForgotPassword} disabled={loading || resetRequested} className="text-[#e2c36b] underline-offset-4 hover:underline disabled:opacity-60">{resetRequested ? "Reset link requested" : "Forgot password?"}</button>
+                    <button type="button" onClick={() => { setTab("signup"); setResetRequested(false); }} className="text-white/45 hover:text-white">Create account</button>
+                  </div>
+                </form>
+              </TabsContent>
+            </Tabs>
+          )}
+          <div className="mt-7 flex items-center justify-center gap-2 border-t border-white/10 pt-5 text-[10px] text-white/35">
+            <span className="h-1 w-1 rounded-full bg-[#d4af37]" /> Secure account access <span className="text-white/15">•</span> Offer terms confirmed before checkout
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 };
 
