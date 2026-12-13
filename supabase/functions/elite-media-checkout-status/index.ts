@@ -85,7 +85,7 @@ Deno.serve(async(req:Request)=>{
      const now=new Date().toISOString();
      const {data:updated,error:updateError}=await admin.from("elite_media_checkouts").update({
       status:"authorization_failed",
-      metadata:{...(checkout.metadata??{}),paystack_verified_status:gatewayTransactionStatus,paystack_verified_at:now},
+      metadata:{...(checkout.metadata??{}),paystack_verification_result:"verified",paystack_verification_error_code:null,paystack_verified_status:gatewayTransactionStatus,paystack_verified_at:now,paystack_status_checked_at:now},
       updated_at:now
      }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending").select("status").maybeSingle();
      if(updateError)throw updateError;
