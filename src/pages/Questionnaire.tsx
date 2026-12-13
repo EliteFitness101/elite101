@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
 
+const growthDb = supabase as any;
+
 type SubmissionState = "idle" | "submitting" | "success" | "error";
 
 const BIGO_AGENCY_INVITE_URL = "https://slink.bigovideo.tv/dpQ6ls?new_source=5";
@@ -21,7 +23,7 @@ const Questionnaire = () => {
     const attribution = getEliteAttribution();
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "host", ...attribution } });
     if (attribution.campaign_id) {
-      void supabase.from("elite_growth_campaigns").select("headline,description").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
+      void growthDb.from("elite_growth_campaigns").select("headline,description").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
         .then(({ data }) => { if (data) setCampaignCopy(data); });
     }
   }, []);
