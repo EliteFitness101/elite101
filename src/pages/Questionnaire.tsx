@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { getEliteAttribution } from "@/lib/eliteAttribution";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
 
 type SubmissionState = "idle" | "submitting" | "success" | "error";
@@ -16,6 +17,11 @@ const Questionnaire = () => {
   const [message, setMessage] = useState("");
   const [reference, setReference] = useState("");
 
+  useEffect(() => {
+    const attribution = getEliteAttribution();
+    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "host", ...attribution } });
+  }, []);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submission === "submitting") return;
@@ -27,6 +33,7 @@ const Questionnaire = () => {
     const form = new FormData(formElement);
     const attribution = getEliteAttribution();
     const payload = {
+      ...attribution,
       ...attribution,
       full_name: String(form.get("full_name") ?? "").trim(),
       email: String(form.get("email") ?? "").trim().toLowerCase(),
@@ -54,6 +61,7 @@ const Questionnaire = () => {
     };
 
     try {
+      void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "host", ...attribution } });
       const { data, error } = await supabase.functions.invoke("elite-host-apply", { body: payload });
       if (error) throw error;
       if (!data?.ok) {
@@ -63,6 +71,7 @@ const Questionnaire = () => {
       }
       setSubmission("success");
       setReference(data.reference || "");
+      void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_submitted", audience: "host", ...attribution } });
       setMessage("Your application has been received. This does not create an Elite NG login or confirm BIGO agency acceptance. You may now open BIGO’s public agency link and complete any steps BIGO presents.");
       formElement.reset();
     } catch (error) {
