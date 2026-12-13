@@ -1,0 +1,54 @@
+import { FormEvent, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { getEliteAttribution } from "@/lib/eliteAttribution";
+
+export default function SupporterGrowth() {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    const form = new FormData(event.currentTarget);
+    const attribution = getEliteAttribution();
+    const { data, error } = await supabase.functions.invoke("elite-growth-capture", {
+      body: {
+        mode: "supporter_lead",
+        full_name: String(form.get("full_name") || ""),
+        email: String(form.get("email") || ""),
+        phone: String(form.get("phone") || ""),
+        country: String(form.get("country") || "Nigeria"),
+        interest: String(form.get("interest") || ""),
+        preferred_contact: String(form.get("preferred_contact") || "whatsapp"),
+        privacy_consent: form.get("privacy_consent") === "on",
+        age_confirmed: form.get("age_confirmed") === "on",
+        marketing_consent: form.get("marketing_consent") === "on",
+        ...attribution,
+      },
+    });
+    setBusy(false);
+    setNotice(error || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
+    if (!error && data?.ok) event.currentTarget.reset();
+  };
+  return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
+    <div className="mx-auto max-w-2xl">
+      <Link to="/" className="text-sm text-amber-200">ELITE NG</Link>
+      <h1 className="mt-8 text-4xl font-semibold">Support the creators you love.</h1>
+      <p className="mt-3 text-white/65">Discover live creators and community updates. No gift or payment commitment is required.</p>
+      {notice && <p role="status" className="my-5 rounded-xl border border-white/15 p-4">{notice}</p>}
+      <form onSubmit={submit} className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-white/[.04] p-6">
+        <label className="block text-sm">Name *<input name="full_name" required minLength={2} maxLength={100} className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
+        <label className="block text-sm">Email<input name="email" type="email" className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
+        <label className="block text-sm">Phone / WhatsApp<input name="phone" type="tel" className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
+        <label className="block text-sm">Country<input name="country" defaultValue="Nigeria" required className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
+        <label className="block text-sm">Creator or content interests *<textarea name="interest" required minLength={3} maxLength={500} className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
+        <label className="block text-sm">Preferred contact<select name="preferred_contact" className="mt-2 w-full rounded-lg bg-black/50 p-3"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="email">Email</option><option value="telegram">Telegram</option></select></label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" name="age_confirmed" required/>I confirm I am 18 or older.</label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" name="privacy_consent" required/>I agree to processing of these details to respond to this enquiry.</label>
+        <label className="flex gap-2 text-xs"><input type="checkbox" name="marketing_consent"/>I opt in to future creator/community updates (optional).</label>
+        <button disabled={busy} className="w-full rounded-lg bg-amber-300 p-4 font-semibold text-black">{busy ? "Submitting…" : "Join supporter network"}</button>
+      </form>
+    </div>
+  </main>;
+}
