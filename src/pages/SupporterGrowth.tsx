@@ -34,8 +34,8 @@ export default function SupporterGrowth() {
   return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
     <div className="mx-auto max-w-2xl">
       <Link to="/" className="text-sm text-amber-200">ELITE NG</Link>
-      <h1 className="mt-8 text-4xl font-semibold">Support the creators you love.</h1>
-      <p className="mt-3 text-white/65">Discover live creators and community updates. No gift or payment commitment is required.</p>
+      <h1 className="mt-8 text-4xl font-semibold">{campaignCopy?.headline || "Support the creators you love."}</h1>
+      <p className="mt-3 text-white/65">{campaignCopy?.description || "Discover live creators and community updates. No gift or payment commitment is required."}</p>
       {notice && <p role="status" className="my-5 rounded-xl border border-white/15 p-4">{notice}</p>}
       <form onSubmit={submit} className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-white/[.04] p-6">
         <label className="block text-sm">Name *<input name="full_name" required minLength={2} maxLength={100} className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
@@ -43,11 +43,11 @@ export default function SupporterGrowth() {
         <label className="block text-sm">Phone / WhatsApp<input name="phone" type="tel" className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
         <label className="block text-sm">Country<input name="country" defaultValue="Nigeria" required className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
         <label className="block text-sm">Creator or content interests *<textarea name="interest" required minLength={3} maxLength={500} className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
-        <label className="block text-sm">Preferred contact<select name="preferred_contact" className="mt-2 w-full rounded-lg bg-black/50 p-3"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="email">Email</option><option value="telegram">Telegram</option></select></label>
+        <label className="block text-sm">Preferred contact<select name="preferred_contact" className="mt-2 w-full rounded-lg bg-black/50 p-3"><option value="whatsapp">WhatsApp</option><option value="phone">Phone</option><option value="email">Email</option></select></label>
         <label className="flex gap-2 text-xs"><input type="checkbox" name="age_confirmed" required/>I confirm I am 18 or older.</label>
         <label className="flex gap-2 text-xs"><input type="checkbox" name="privacy_consent" required/>I agree to processing of these details to respond to this enquiry.</label>
         <label className="flex gap-2 text-xs"><input type="checkbox" name="marketing_consent"/>I opt in to future creator/community updates (optional).</label>
-        <button disabled={busy} className="w-full rounded-lg bg-amber-300 p-4 font-semibold text-black">{busy ? "Submitting…" : "Join supporter network"}</button>
+        <button disabled={busy} className="w-full rounded-lg bg-amber-300 p-4 font-semibold text-black">{busy ? "Submitting…" : campaignCopy?.cta_label || "Join supporter network"}</button>
       </form>
     </div>
   </main>;
