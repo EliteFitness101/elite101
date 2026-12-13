@@ -173,7 +173,7 @@ $$;
 revoke all on function public.dispatch_elite_growth_tasks() from public, anon, authenticated;
 revoke all on function public.enqueue_elite_growth_task() from public, anon, authenticated;
 
-do $
+do $$
 begin
   if exists (select 1 from pg_namespace where nspname = 'cron') then
     if not exists (select 1 from cron.job where jobname = 'elite-growth-task-dispatch') then
