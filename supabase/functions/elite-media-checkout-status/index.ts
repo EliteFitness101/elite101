@@ -46,22 +46,46 @@ Deno.serve(async(req:Request)=>{
     }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending");
     if(checkStampError)throw checkStampError;
     currentUpdatedAt=checkedAt;
-    const verified=await verifyPaystack(reference);
-   const expectedKobo=Number(checkout.metadata?.authorization_amount_kobo);
-   const verifiedEmail=String(verified.customer?.email??"").trim().toLowerCase();
-   const expectedEmail=String(checkout.email??"").trim().toLowerCase();
-   const identityMatches=String(verified.reference??"")===reference&&verified.currency==="NGN"&&
-    Number.isSafeInteger(expectedKobo)&&expectedKobo>0&&Number(verified.amount)===expectedKobo&&
-    Boolean(expectedEmail)&&verifiedEmail===expectedEmail;
-   if(!identityMatches){
-    gatewayVerification="mismatch";
-   }else{
-    gatewayTransactionStatus=String(verified.status??"").toLowerCase();
+    let verified:any=null;
+    try{
+     verified=await verifyPaystack(reference);
+    }catch(verificationError){
+     // Persist only a sanitized classification; never store provider payloads or secrets.
+     const auditAt=new Date().toISOString();
+     const {error:auditError}=await admin.from("elite_media_checkouts").update({
+      metadata:{...(checkout.metadata??{}),paystack_status_checked_at:auditAt,
+       paystack_verification_result:"verification_unavailable",
+       paystack_verification_error_code:String(verificationError).includes("live_paystack_not_configured")?"configuration_unavailable":"provider_unavailable"}
+     }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending");
+     if(auditError)throw auditError;
+     gatewayVerification="verification_unavailable";
+    }
+    if(verified){
+     const expectedKobo=Number(checkout.metadata?.authorization_amount_kobo);
+     const verifiedEmail=String(verified.customer?.email??"").trim().toLowerCase();
+     const expectedEmail=String(checkout.email??"").trim().toLowerCase();
+     const identityMatches=String(verified.reference??"")===reference&&verified.currency==="NGN"&&
+      Number.isSafeInteger(expectedKobo)&&expectedKobo>0&&Number(verified.amount)===expectedKobo&&
+      Boolean(expectedEmail)&&verifiedEmail===expectedEmail;
+     gatewayTransactionStatus=String(verified.status??"").toLowerCase();
+     const auditAt=new Date().toISOString();
+     const auditResult=identityMatches?"verified":"identity_mismatch";
+     const auditMetadata:any={...(checkout.metadata??{}),paystack_status_checked_at:auditAt,
+      paystack_verification_result:auditResult,paystack_verification_error_code:null};
+     if(identityMatches)auditMetadata.paystack_verified_status=gatewayTransactionStatus||"unknown";
+     else delete auditMetadata.paystack_verified_status;
+     const {error:auditError}=await admin.from("elite_media_checkouts").update({
+      metadata:auditMetadata
+     }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending");
+     if(auditError)throw auditError;
+     if(!identityMatches){
+      gatewayVerification="mismatch";
+     }else{
     if(gatewayTransactionStatus==="failed"||gatewayTransactionStatus==="abandoned"){
      const now=new Date().toISOString();
      const {data:updated,error:updateError}=await admin.from("elite_media_checkouts").update({
       status:"authorization_failed",
-      metadata:{...(checkout.metadata??{}),paystack_verified_status:gatewayTransactionStatus,paystack_verified_at:now},
+      metadata:{...(checkout.metadata??{}),paystack_verification_result:"verified",paystack_verification_error_code:null,paystack_verified_status:gatewayTransactionStatus,paystack_verified_at:now,paystack_status_checked_at:now},
       updated_at:now
      }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending").select("status").maybeSingle();
      if(updateError)throw updateError;
@@ -96,6 +120,7 @@ Deno.serve(async(req:Request)=>{
      gatewayVerification="success_waiting_for_signed_webhook";
     }else{
      gatewayVerification="still_pending";
+    }
     }
    }
    }
