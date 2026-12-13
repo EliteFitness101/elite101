@@ -27,6 +27,7 @@ import Index from "./pages/Index";
 
 const Pathways = lazy(() => import("./pages/Pathways"));
 const Auth = lazy(() => import("./pages/Auth"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Marketplace = lazy(() => import("./pages/Marketplace"));
 const ShopCollection = lazy(() => import("./pages/ShopCollection"));
@@ -65,6 +66,7 @@ const App = () => (
             <Route path="/explore" element={<Suspense fallback={<div className="min-h-screen bg-[#08080b] p-8 text-sm text-white/60">Preparing your Elite experience…</div>}><Explore /></Suspense>} />
             <Route path="/pathways" element={<Pathways />} />
             <Route path="/auth" element={<Auth />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="/marketplace" element={<Marketplace />} />
             <Route path="/shop/collection/:slug" element={<ShopCollection />} />
             <Route path="/models/:id" element={<ModelProfile />} />
