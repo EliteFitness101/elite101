@@ -45,7 +45,7 @@ export default function SupporterGrowth() {
         ...attribution,
       },
       }));
-    } catch (submitError) {
+    } catch {
       setBusy(false);
       setNotice("Your enquiry could not be confirmed. Please try again.");
       return;
