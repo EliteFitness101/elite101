@@ -54,7 +54,11 @@ export default function SupporterGrowth() {
       return;
     }
     setBusy(false);
-    setNotice(errorMessage || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
+    if (errorMessage || !data?.ok) {
+      setNotice(data?.message || errorMessage || "Submission failed.");
+    } else {
+      setNotice("Your interest has been received. Reference: " + data.reference);
+    }
     if (!errorMessage && data?.ok) formElement.reset();
   };
   return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
