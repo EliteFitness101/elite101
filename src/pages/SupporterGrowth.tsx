@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
@@ -6,12 +6,25 @@ import { getEliteAttribution } from "@/lib/eliteAttribution";
 export default function SupporterGrowth() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [campaignCopy, setCampaignCopy] = useState<{ headline: string; description: string; cta_label: string } | null>(null);
+  useEffect(() => {
+    const attribution = getEliteAttribution();
+    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "supporter", ...attribution } });
+    if (attribution.campaign_id) {
+      void supabase.from("elite_growth_campaigns").select("headline,description,cta_label").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
+        .then(({ data }) => { if (data) setCampaignCopy(data); });
+    }
+  }, []);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const attribution = getEliteAttribution();
+    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "supporter", ...attribution } });
+    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "cta_click", audience: "supporter", ...attribution } });
     const { data, error } = await supabase.functions.invoke("elite-growth-capture", {
       body: {
         mode: "supporter_lead",
@@ -29,7 +42,7 @@ export default function SupporterGrowth() {
     });
     setBusy(false);
     setNotice(error || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
-    if (!error && data?.ok) event.currentTarget.reset();
+    if (!error && data?.ok) formElement.reset();
   };
   return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
     <div className="mx-auto max-w-2xl">
