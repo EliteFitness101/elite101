@@ -32,10 +32,21 @@ Deno.serve(async(req:Request)=>{
   if(!checkout||checkout.auth_user_id!==user.id)return new Response(JSON.stringify({error:"checkout_not_found"}),{status:404,headers});
 
   let currentStatus=checkout.status;
+  let currentUpdatedAt=checkout.updated_at;
   let gatewayVerification:string|null=null;
   let gatewayTransactionStatus:string|null=null;
   if(checkout.metadata?.checkout_channel==="elite_agency_card_auth"&&currentStatus==="authorization_pending"){
-   const verified=await verifyPaystack(reference);
+   const lastCheck=Date.parse(String(checkout.metadata?.paystack_status_checked_at??""));
+   if(Number.isFinite(lastCheck)&&Date.now()-lastCheck<30000){
+    gatewayVerification="recently_checked";
+   }else{
+    const checkedAt=new Date().toISOString();
+    const {error:checkStampError}=await admin.from("elite_media_checkouts").update({
+     metadata:{...(checkout.metadata??{}),paystack_status_checked_at:checkedAt},updated_at:checkedAt
+    }).eq("reference",reference).eq("auth_user_id",user.id).eq("status","authorization_pending");
+    if(checkStampError)throw checkStampError;
+    currentUpdatedAt=checkedAt;
+    const verified=await verifyPaystack(reference);
    const expectedKobo=Number(checkout.metadata?.authorization_amount_kobo);
    const verifiedEmail=String(verified.customer?.email??"").trim().toLowerCase();
    const expectedEmail=String(checkout.email??"").trim().toLowerCase();
@@ -70,6 +81,7 @@ Deno.serve(async(req:Request)=>{
        if(paymentUpdateError)throw paymentUpdateError;
       }
       currentStatus="authorization_failed";
+      currentUpdatedAt=now;
       gatewayVerification="verified_failure_reconciled";
      }else{
       const {data:latest,error:latestError}=await admin.from("elite_media_checkouts")
@@ -86,6 +98,7 @@ Deno.serve(async(req:Request)=>{
      gatewayVerification="still_pending";
     }
    }
+   }
   }
   const {data:authorization,error:authorizationError}=await admin.from("elite_paystack_authorizations")
    .select("refund_status,subscription_status,trial_started_at,first_charge_at")
@@ -93,7 +106,7 @@ Deno.serve(async(req:Request)=>{
   if(authorizationError)throw authorizationError;
   return new Response(JSON.stringify({
    status:currentStatus,offer_name:checkout.offer_name,amount_ngn:checkout.amount_ngn,currency:"NGN",
-   billing_interval:checkout.billing_interval,paid_at:checkout.paid_at,updated_at:checkout.updated_at,
+   billing_interval:checkout.billing_interval,paid_at:checkout.paid_at,updated_at:currentUpdatedAt,
    authorization_amount_ngn:checkout.metadata?.authorization_amount_ngn??null,
    refund_status:authorization?.refund_status??null,subscription_status:authorization?.subscription_status??null,
    trial_started_at:authorization?.trial_started_at??null,first_charge_at:authorization?.first_charge_at??null,
