@@ -77,9 +77,11 @@ Deno.serve(async (req) => {
       body.privacy_consent !== true || body.age_confirmed !== true) {
       return json({ ok: false, message: "Complete the required fields, contact details, age confirmation and privacy consent." }, 400);
     }
-    const { count } = await db.from("elite_supporter_leads").select("id", { count: "exact", head: true })
-      .eq("ip_hash", ipHash).gte("created_at", new Date(Date.now() - 3600000).toISOString());
-    if ((count ?? 0) >= 8) return json({ ok: false, message: "Please wait before submitting another enquiry." }, 429);
+    if (ip !== "unknown") {
+      const { count } = await db.from("elite_supporter_leads").select("id", { count: "exact", head: true })
+        .eq("ip_hash", ipHash).gte("created_at", new Date(Date.now() - 3600000).toISOString());
+      if ((count ?? 0) >= 8) return json({ ok: false, message: "Please wait before submitting another enquiry." }, 429);
+    }
 
     if (campaignId) {
       const { data: campaign, error } = await db.from("elite_growth_campaigns")
