@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
 
-const growthDb = supabase as any;
+const growthDb = supabase as unknown as SupabaseClient;
 
 type SubmissionState = "idle" | "submitting" | "success" | "error";
 
