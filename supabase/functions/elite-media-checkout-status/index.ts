@@ -19,7 +19,7 @@ Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return new Response(JSON.stringify({error:"method_not_allowed"}),{status:405,headers});
  try{
-  const bearer=req.headers.get("authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const bearer=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if(!bearer)return new Response(JSON.stringify({error:"verified_account_required"}),{status:401,headers});
   const {data:{user},error:authError}=await admin.auth.getUser(bearer);
   if(authError||!user)return new Response(JSON.stringify({error:"verified_account_required"}),{status:401,headers});
