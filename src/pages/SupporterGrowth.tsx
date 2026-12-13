@@ -57,8 +57,8 @@ export default function SupporterGrowth() {
   return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
     <div className="mx-auto max-w-2xl">
       <Link to="/" className="text-sm text-amber-200">ELITE NG</Link>
-      <h1 className="mt-8 text-4xl font-semibold">{campaignCopy?.headline || "Support the creators you love."}</h1>
-      <p className="mt-3 text-white/65">{campaignCopy?.description || "Discover live creators and community updates. No gift or payment commitment is required."}</p>
+      <h1 className="mt-8 text-4xl font-semibold">{campaignCopy?.headline || "Support the BIGO creators you love."}</h1>
+      <p className="mt-3 text-white/65">{campaignCopy?.description || "Join the BIGO supporter and gifter community. Discover creators and live sessions. No gift or payment commitment is required."}</p>
       {notice && <p role="status" className="my-5 rounded-xl border border-white/15 p-4">{notice}</p>}
       <form onSubmit={submit} className="mt-8 space-y-4 rounded-2xl border border-white/10 bg-white/[.04] p-6">
         <label className="block text-sm">Name *<input name="full_name" required minLength={2} maxLength={100} className="mt-2 w-full rounded-lg bg-black/50 p-3"/></label>
