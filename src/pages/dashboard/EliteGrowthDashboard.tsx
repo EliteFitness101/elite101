@@ -69,7 +69,7 @@ export default function EliteGrowthDashboard() {
   };
 
   const campaignUrl = (campaign: Campaign) => {
-    const path = campaign.audience === "host" ? "/pathways?intent=bigo" : "/support";
+    const path = campaign.audience === "host" ? "/questionnaire" : "/support";
     const url = new URL(path, window.location.origin);
     url.searchParams.set("campaign_id", campaign.id);
     url.searchParams.set("utm_source", "elite");
