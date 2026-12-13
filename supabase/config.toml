@@ -48,3 +48,6 @@ verify_jwt = false
 [functions.elite-agency-authorization-webhook]
 verify_jwt = false
 
+
+[functions.elite-growth-capture]
+verify_jwt = false
