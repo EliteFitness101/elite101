@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getEliteAttribution } from "@/lib/eliteAttribution";
+
+const growthDb = supabase as unknown as SupabaseClient;
 
 type SubmissionState = "idle" | "submitting" | "success" | "error";
 
@@ -14,6 +18,16 @@ const Questionnaire = () => {
   const [submission, setSubmission] = useState<SubmissionState>("idle");
   const [message, setMessage] = useState("");
   const [reference, setReference] = useState("");
+  const [campaignCopy, setCampaignCopy] = useState<{ headline: string; description: string } | null>(null);
+
+  useEffect(() => {
+    const attribution = getEliteAttribution();
+    void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "landing_view", audience: "host", ...attribution } });
+    if (attribution.campaign_id) {
+      void growthDb.from("elite_growth_campaigns").select("headline,description").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
+        .then(({ data }) => { if (data) setCampaignCopy(data); });
+    }
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -24,7 +38,9 @@ const Questionnaire = () => {
 
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const attribution = getEliteAttribution();
     const payload = {
+      ...attribution,
       full_name: String(form.get("full_name") ?? "").trim(),
       email: String(form.get("email") ?? "").trim().toLowerCase(),
       phone: String(form.get("phone") ?? "").trim(),
@@ -51,6 +67,7 @@ const Questionnaire = () => {
     };
 
     try {
+      void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "form_started", audience: "host", ...attribution } });
       const { data, error } = await supabase.functions.invoke("elite-host-apply", { body: payload });
       if (error) throw error;
       if (!data?.ok) {
@@ -60,6 +77,7 @@ const Questionnaire = () => {
       }
       setSubmission("success");
       setReference(data.reference || "");
+      void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "form_submitted", audience: "host", ...attribution } });
       setMessage("Your application has been received. This does not create an Elite NG login or confirm BIGO agency acceptance. You may now open BIGO’s public agency link and complete any steps BIGO presents.");
       formElement.reset();
     } catch (error) {
@@ -75,7 +93,8 @@ const Questionnaire = () => {
         <Link to="/" className="text-sm text-amber-200 hover:text-amber-100">← Elite NG home</Link>
         <header className="mt-8 border-b border-white/10 pb-8">
           <p className="text-xs font-semibold uppercase tracking-[0.28em] text-amber-300">Elite NG · Creator opportunity</p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">Host application</h1>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-5xl">{campaignCopy?.headline || "Host application"}</h1>
+          {campaignCopy?.description && <p className="mt-3 max-w-2xl text-sm leading-6 text-white/65">{campaignCopy.description}</p>}
           <p className="mt-4 max-w-2xl text-sm leading-6 text-white/65 sm:text-base">
             Tell us about yourself, your live-streaming experience and your setup. Applicants must be 18 or older.
             Submitting this form does not create an Elite NG login or guarantee BIGO agency acceptance. Keep your application reference for follow-up.
