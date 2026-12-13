@@ -30,6 +30,11 @@ Deno.serve(async (req) => {
     const mode = clean(body.mode, 30);
 
     if (mode === "event") {
+      if (ip !== "unknown") {
+        const { count } = await db.from("elite_growth_events").select("id", { count: "exact", head: true })
+          .eq("ip_hash", ipHash).gte("created_at", new Date(Date.now() - 3600000).toISOString());
+        if ((count ?? 0) >= 120) return json({ ok: false, message: "Event limit reached." }, 429);
+      }
       const eventType = clean(body.event_type, 40);
       const audience = clean(body.audience, 20);
       if (!allowedEventTypes.has(eventType) || !["host", "supporter"].includes(audience)) {
@@ -74,6 +79,8 @@ Deno.serve(async (req) => {
       (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
       (phone && phone.length < 7) || interest.length < 3 ||
       !["email", "phone", "whatsapp", "telegram"].includes(preferredContact) ||
+      (preferredContact === "email" && !email) ||
+      ((preferredContact === "phone" || preferredContact === "whatsapp") && !phone) ||
       body.privacy_consent !== true || body.age_confirmed !== true) {
       return json({ ok: false, message: "Complete the required fields, contact details, age confirmation and privacy consent." }, 400);
     }
@@ -91,6 +98,15 @@ Deno.serve(async (req) => {
         (campaign.ends_at && new Date(campaign.ends_at) <= new Date())) {
         return json({ ok: false, message: "This campaign is no longer active." }, 404);
       }
+    }
+
+    if (email) {
+      const { data: existingEmail } = await db.from("elite_supporter_leads").select("id").eq("email", email).neq("status", "opted_out").limit(1).maybeSingle();
+      if (existingEmail) return json({ ok: false, message: "An active supporter enquiry already exists for this email." }, 409);
+    }
+    if (phone) {
+      const { data: existingPhone } = await db.from("elite_supporter_leads").select("id").eq("phone", phone).neq("status", "opted_out").limit(1).maybeSingle();
+      if (existingPhone) return json({ ok: false, message: "An active supporter enquiry already exists for this phone number." }, 409);
     }
 
     const reference = "ELITES-" + crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
