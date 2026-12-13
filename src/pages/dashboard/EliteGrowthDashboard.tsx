@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
-const growthDb = supabase as any;
+const growthDb = supabase as unknown as SupabaseClient;
 
 type Campaign = { id: string; title: string; slug: string; audience: "host" | "supporter"; status: string; headline: string; description: string; cta_label: string; utm_campaign: string; created_at: string };
 type Lead = { id: string; reference_code: string; full_name: string; email: string | null; phone: string | null; interest: string; status: string; created_at: string };
