@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
 
+const growthDb = supabase as any;
+
 export default function SupporterGrowth() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -11,7 +13,7 @@ export default function SupporterGrowth() {
     const attribution = getEliteAttribution();
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "supporter", ...attribution } });
     if (attribution.campaign_id) {
-      void supabase.from("elite_growth_campaigns").select("headline,description,cta_label").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
+      void growthDb.from("elite_growth_campaigns").select("headline,description,cta_label").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
         .then(({ data }) => { if (data) setCampaignCopy(data); });
     }
   }, []);
@@ -25,7 +27,10 @@ export default function SupporterGrowth() {
     const attribution = getEliteAttribution();
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "supporter", ...attribution } });
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "cta_click", audience: "supporter", ...attribution } });
-    const { data, error } = await supabase.functions.invoke("elite-growth-capture", {
+    let data: any;
+    let error: any;
+    try {
+      ({ data, error } = await supabase.functions.invoke("elite-growth-capture", {
       body: {
         mode: "supporter_lead",
         full_name: String(form.get("full_name") || ""),
@@ -39,7 +44,12 @@ export default function SupporterGrowth() {
         marketing_consent: form.get("marketing_consent") === "on",
         ...attribution,
       },
-    });
+      }));
+    } catch (submitError) {
+      setBusy(false);
+      setNotice("Your enquiry could not be confirmed. Please try again.");
+      return;
+    }
     setBusy(false);
     setNotice(error || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
     if (!error && data?.ok) formElement.reset();
