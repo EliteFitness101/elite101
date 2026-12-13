@@ -1,9 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getEliteAttribution } from "@/lib/eliteAttribution";
 
-const growthDb = supabase as any;
+const growthDb = supabase as unknown as SupabaseClient;
 
 export default function SupporterGrowth() {
   const [busy, setBusy] = useState(false);
@@ -27,10 +28,10 @@ export default function SupporterGrowth() {
     const attribution = getEliteAttribution();
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "supporter", ...attribution } });
     void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "cta_click", audience: "supporter", ...attribution } });
-    let data: any;
-    let error: any;
+    let data: { ok: boolean; message?: string; reference?: string } | null = null;
+    let errorMessage: string | null = null;
     try {
-      ({ data, error } = await supabase.functions.invoke("elite-growth-capture", {
+      const response = await supabase.functions.invoke<{ ok: boolean; message?: string; reference?: string }>("elite-growth-capture", {
       body: {
         mode: "supporter_lead",
         full_name: String(form.get("full_name") || ""),
@@ -44,15 +45,17 @@ export default function SupporterGrowth() {
         marketing_consent: form.get("marketing_consent") === "on",
         ...attribution,
       },
-      }));
+      });
+      data = response.data;
+      errorMessage = response.error?.message || null;
     } catch {
       setBusy(false);
       setNotice("Your enquiry could not be confirmed. Please try again.");
       return;
     }
     setBusy(false);
-    setNotice(error || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
-    if (!error && data?.ok) formElement.reset();
+    setNotice(errorMessage || !data?.ok ? data?.message || "Submission failed." : "Your interest has been received. Reference: " + data.reference);
+    if (!errorMessage && data?.ok) formElement.reset();
   };
   return <main className="min-h-screen bg-[#080808] px-5 py-12 text-white">
     <div className="mx-auto max-w-2xl">
