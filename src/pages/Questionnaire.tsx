@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { getEliteAttribution } from "@/lib/eliteAttribution";
 
 type SubmissionState = "idle" | "submitting" | "success" | "error";
 
@@ -24,7 +25,9 @@ const Questionnaire = () => {
 
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    const attribution = getEliteAttribution();
     const payload = {
+      ...attribution,
       full_name: String(form.get("full_name") ?? "").trim(),
       email: String(form.get("email") ?? "").trim().toLowerCase(),
       phone: String(form.get("phone") ?? "").trim(),
