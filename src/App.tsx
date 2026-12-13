@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { MotionConfig } from "framer-motion";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
+import { captureEliteAttribution } from "@/lib/eliteAttribution";
 
 
 
@@ -41,6 +42,8 @@ const NewCampaign = lazy(() => import("./pages/campaigns/NewCampaign"));
 const CampaignMatches = lazy(() => import("./pages/campaigns/CampaignMatches"));
 const BookingSuccess = lazy(() => import("./pages/BookingSuccess"));
 const Questionnaire = lazy(() => import("./pages/Questionnaire"));
+const SupporterGrowth = lazy(() => import("./pages/SupporterGrowth"));
+const EliteGrowthDashboard = lazy(() => import("./pages/dashboard/EliteGrowthDashboard"));
 const EliteCheckout = lazy(() => import("./pages/EliteCheckout"));
 const EliteManageSubscription = lazy(() => import("./pages/EliteManageSubscription"));
 const BrandGrowth = lazy(() => import("./pages/BrandGrowth"));
@@ -49,6 +52,11 @@ const EliteMediaDashboard = lazy(() => import("./pages/dashboard/EliteMediaDashb
 const EliteMediaCeoDashboard = lazy(() => import("./pages/dashboard/EliteMediaCeoDashboard"));
 const Monetization = lazy(() => import("./pages/Monetization"));
 const ChatB2KConcierge = lazy(() => import("@/components/ChatB2KConcierge").then((module) => ({ default: module.ChatB2KConcierge })));
+
+const AttributionCapture = () => {
+  useEffect(() => { captureEliteAttribution(); }, []);
+  return null;
+};
 
 const queryClient = new QueryClient();
 
@@ -59,6 +67,7 @@ const App = () => (
       <Toaster />
       <Sonner theme="dark" />
       <BrowserRouter>
+        <AttributionCapture />
         <AuthProvider>
           <Suspense fallback={<div className="min-h-screen bg-[#08080b] p-8 text-sm text-white/60">Loading Elite NG…</div>}>
           <Routes>
@@ -72,6 +81,7 @@ const App = () => (
             <Route path="/models/:id" element={<ModelProfile />} />
             <Route path="/booking/success" element={<BookingSuccess />} />
             <Route path="/questionnaire" element={<Questionnaire />} />
+            <Route path="/support" element={<SupporterGrowth />} />
             <Route path="/monetization" element={<Suspense fallback={<div className="min-h-screen bg-[#08080b] p-8 text-sm text-white/60">Loading Elite offers…</div>}><Monetization /></Suspense>} />
             <Route path="/checkout" element={<EliteCheckout />} />
             <Route path="/manage-subscription" element={<EliteManageSubscription />} />
@@ -83,6 +93,7 @@ const App = () => (
             <Route path="/dashboard/model" element={<ProtectedRoute requireRole="model"><ModelDashboard /></ProtectedRoute>} />
             <Route path="/dashboard/brand" element={<ProtectedRoute requireRole="brand"><BrandDashboard /></ProtectedRoute>} />
             <Route path="/dashboard/admin" element={<ProtectedRoute requireRole="admin"><AdminDashboard /></ProtectedRoute>} />
+            <Route path="/dashboard/growth" element={<ProtectedRoute requireRole="admin"><EliteGrowthDashboard /></ProtectedRoute>} />
             <Route path="/dashboard/elite-media" element={<ProtectedRoute><Suspense fallback={<div className="min-h-screen bg-[#08080b] p-8 text-sm text-white/60">Loading your Elite Media workspace…</div>}><EliteMediaDashboard /></Suspense></ProtectedRoute>} />
             <Route path="/dashboard/elite-media/ceo" element={<ProtectedRoute requireRole="admin"><Suspense fallback={<div className="min-h-screen bg-[#08080b] p-8 text-sm text-white/60">Loading Elite Media CEO controls…</div>}><EliteMediaCeoDashboard /></Suspense></ProtectedRoute>} />
             <Route path="/campaigns/new" element={<ProtectedRoute requireRole="brand"><NewCampaign /></ProtectedRoute>} />
