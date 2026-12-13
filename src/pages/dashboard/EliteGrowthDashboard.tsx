@@ -11,6 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 
+const growthDb = supabase as any;
+
 type Campaign = { id: string; title: string; slug: string; audience: "host" | "supporter"; status: string; headline: string; description: string; cta_label: string; utm_campaign: string; created_at: string };
 type Lead = { id: string; reference_code: string; full_name: string; email: string | null; phone: string | null; interest: string; status: string; created_at: string };
 type Task = { id: string; audience: string; task_type: string; status: string; due_at: string };
@@ -29,10 +31,10 @@ export default function EliteGrowthDashboard() {
   const load = useCallback(async () => {
     setLoading(true);
     const [campaignRes, leadRes, taskRes, eventRes] = await Promise.all([
-      supabase.from("elite_growth_campaigns").select("*").order("created_at", { ascending: false }).limit(100),
-      supabase.from("elite_supporter_leads").select("id,reference_code,full_name,email,phone,interest,status,created_at").order("created_at", { ascending: false }).limit(100),
-      supabase.from("elite_growth_tasks").select("id,audience,task_type,status,due_at").order("created_at", { ascending: false }).limit(100),
-      supabase.from("elite_growth_events").select("id", { count: "exact", head: true }),
+      growthDb.from("elite_growth_campaigns").select("*").order("created_at", { ascending: false }).limit(100),
+      growthDb.from("elite_supporter_leads").select("id,reference_code,full_name,email,phone,interest,status,created_at").order("created_at", { ascending: false }).limit(100),
+      growthDb.from("elite_growth_tasks").select("id,audience,task_type,status,due_at").order("created_at", { ascending: false }).limit(100),
+      growthDb.from("elite_growth_events").select("id", { count: "exact", head: true }),
     ]);
     const failed = [campaignRes, leadRes, taskRes].find((result) => result.error);
     if (failed?.error) toast.error("Growth data could not be fully loaded: " + failed.error.message);
@@ -100,7 +102,7 @@ export default function EliteGrowthDashboard() {
         <form onSubmit={createCampaign} className="glass-strong space-y-4 rounded-2xl p-6">
           <div><h2 className="text-xl font-semibold">Create campaign</h2><p className="mt-1 text-sm text-muted-foreground">Campaigns are saved as drafts; nothing is published automatically.</p></div>
           <div><Label>Campaign title</Label><Input required minLength={3} maxLength={120} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}/></div>
-          <div><Label>Audience</Label><Select value={form.audience} onValueChange={(value: "host" | "supporter") => setForm({ ...form, audience: value, cta_label: value === "host" ? "Apply now" : "Join the community" })}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="host">BIGO host recruitment</SelectItem><SelectItem value="supporter">Supporters and gifters</SelectItem></SelectContent></Select></div>
+          <div><Label>Audience</Label><Select value={form.audience} onValueChange={(value) => setForm({ ...form, audience: value as "host" | "supporter", cta_label: value === "host" ? "Apply now" : "Join the community" })}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="host">BIGO host recruitment</SelectItem><SelectItem value="supporter">Supporters and gifters</SelectItem></SelectContent></Select></div>
           <div><Label>Landing headline</Label><Input required minLength={3} maxLength={180} value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })}/></div>
           <div><Label>Description</Label><Textarea rows={4} maxLength={2000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}/></div>
           <div><Label>Call-to-action label</Label><Input maxLength={60} value={form.cta_label} onChange={(e) => setForm({ ...form, cta_label: e.target.value })}/></div>
