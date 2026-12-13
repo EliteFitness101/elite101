@@ -12,7 +12,7 @@ export default function SupporterGrowth() {
   const [campaignCopy, setCampaignCopy] = useState<{ headline: string; description: string; cta_label: string } | null>(null);
   useEffect(() => {
     const attribution = getEliteAttribution();
-    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "supporter", ...attribution } });
+    void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "landing_view", audience: "supporter", ...attribution } });
     if (attribution.campaign_id) {
       void growthDb.from("elite_growth_campaigns").select("headline,description,cta_label").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
         .then(({ data }) => { if (data) setCampaignCopy(data); });
@@ -26,12 +26,12 @@ export default function SupporterGrowth() {
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     const attribution = getEliteAttribution();
-    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "supporter", ...attribution } });
-    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "cta_click", audience: "supporter", ...attribution } });
+    void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "form_started", audience: "supporter", ...attribution } });
+    void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "cta_click", audience: "supporter", ...attribution } });
     let data: { ok: boolean; message?: string; reference?: string } | null = null;
     let errorMessage: string | null = null;
     try {
-      const response = await supabase.functions.invoke<{ ok: boolean; message?: string; reference?: string }>("elite-growth-capture", {
+      const response = await supabase.functions.invoke<{ ok: boolean; message?: string; reference?: string }>("elite-host-apply", {
       body: {
         mode: "supporter_lead",
         full_name: String(form.get("full_name") || ""),
