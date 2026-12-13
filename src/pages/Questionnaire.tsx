@@ -22,7 +22,7 @@ const Questionnaire = () => {
 
   useEffect(() => {
     const attribution = getEliteAttribution();
-    void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "landing_view", audience: "host", ...attribution } });
+    void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "landing_view", audience: "host", ...attribution } });
     if (attribution.campaign_id) {
       void growthDb.from("elite_growth_campaigns").select("headline,description").eq("id", attribution.campaign_id).eq("status", "active").maybeSingle()
         .then(({ data }) => { if (data) setCampaignCopy(data); });
@@ -67,7 +67,7 @@ const Questionnaire = () => {
     };
 
     try {
-      void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_started", audience: "host", ...attribution } });
+      void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "form_started", audience: "host", ...attribution } });
       const { data, error } = await supabase.functions.invoke("elite-host-apply", { body: payload });
       if (error) throw error;
       if (!data?.ok) {
@@ -77,7 +77,7 @@ const Questionnaire = () => {
       }
       setSubmission("success");
       setReference(data.reference || "");
-      void supabase.functions.invoke("elite-growth-capture", { body: { mode: "event", event_type: "form_submitted", audience: "host", ...attribution } });
+      void supabase.functions.invoke("elite-host-apply", { body: { mode: "event", event_type: "form_submitted", audience: "host", ...attribution } });
       setMessage("Your application has been received. This does not create an Elite NG login or confirm BIGO agency acceptance. You may now open BIGO’s public agency link and complete any steps BIGO presents.");
       formElement.reset();
     } catch (error) {
