@@ -21,6 +21,7 @@ interface ModelRow {
   ai_strengths: string[] | null;
   ai_improvements: string[] | null;
   scored_at: string | null;
+  rate_ngn: number | null;
 }
 
 const categoryColor: Record<string, string> = {
@@ -36,7 +37,9 @@ const ModelDashboard = () => {
   const [photos, setPhotos] = useState<{ url: string; path: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [modelLoadError, setModelLoadError] = useState("");
-  const [rescoring, setRescoring] = useState(false);\n  const [rateInput, setRateInput] = useState("");\n  const [rateSaving, setRateSaving] = useState(false);
+  const [rescoring, setRescoring] = useState(false);
+  const [rateInput, setRateInput] = useState("");
+  const [rateSaving, setRateSaving] = useState(false);
   const [bookings, setBookings] = useState<any[]>([]);
   const [bufferLoading, setBufferLoading] = useState(false);
   const [bufferConnecting, setBufferConnecting] = useState(false);
@@ -79,6 +82,7 @@ const ModelDashboard = () => {
       }
 
       setModel(m as ModelRow | null);
+      setRateInput(m?.rate_ngn == null ? "" : String(m.rate_ngn));
       if (!m) {
         setPhotos([]);
         setBookings([]);
