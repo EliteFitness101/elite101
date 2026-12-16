@@ -69,7 +69,7 @@ const CampaignMatches = () => {
     try {
       const { data: brand } = await supabase.from("brands").select("id").eq("user_id", user.id).maybeSingle();
       if (!brand) throw new Error("Brand not found");
-      const { data, error } = await supabase.functions.invoke("paystack-init", {
+      const { data, error } = await supabase.functions.invoke("campaign-booking-init", {
         body: {
           campaign_id: campaign.id,
           model_id: modelId,
