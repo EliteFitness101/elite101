@@ -29,7 +29,7 @@ const CampaignMatches = () => {
       .order("total_score", { ascending: false });
     const modelIds = (m ?? []).map((r: any) => r.model_id);
     const { data: modelRows } = modelIds.length
-      ? await supabase.from("models").select("id, full_name, city, category, rate_ngn").in("id", modelIds)
+      ? await supabase.from("models_public").select("id, full_name, city, category, rate_ngn").in("id", modelIds)
       : { data: [] as any[] };
     const { data: photos } = modelIds.length
       ? await supabase.from("model_photos").select("model_id, storage_path, position").in("model_id", modelIds).order("position", { ascending: true })
