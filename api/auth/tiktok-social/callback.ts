@@ -2,7 +2,7 @@ import { encryptTokens, exchangeCode, fail, oauthMetadata, redirectUri, stateHas
 
 function finish(res:any,status:string) {
   res.setHeader("Cache-Control","no-store");res.setHeader("Referrer-Policy","no-referrer");
-  return res.redirect(302,"/dashboard?tiktok_social_oauth="+encodeURIComponent(status));
+  return res.redirect(302,"/brand-growth?tiktok_social_oauth="+encodeURIComponent(status));
 }
 export default async function handler(req:any,res:any) {
   res.setHeader("Cache-Control","no-store");res.setHeader("Referrer-Policy","no-referrer");
