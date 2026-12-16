@@ -74,7 +74,7 @@ const CampaignMatches = () => {
           campaign_id: campaign.id,
           model_id: modelId,
           brand_id: brand.id,
-          amount_ngn: campaign.budget_ngn,
+          amount_ngn: modelRate,
         },
       });
       if (error) throw error;
@@ -140,7 +140,7 @@ const CampaignMatches = () => {
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />{model.city}
                     </div>
-                    <div className="text-xs text-muted-foreground space-y-0.5">
+                    <div className="text-xs text-muted-foreground">\n                      {model.rate_ngn == null ? "Rate not set — confirm before booking" : `Model rate: ₦${Number(model.rate_ngn).toLocaleString()} per model`}\n                    </div>\n                    <div className="text-xs text-muted-foreground space-y-0.5">
                       <div>Category fit: <span className="text-foreground">+{bd.category_fit ?? 0}</span></div>
                       <div>Location: <span className="text-foreground">+{bd.location ?? 0}</span></div>
                       <div>ResoFlex™ score: <span className="text-foreground">+{bd.ai_score ?? 0}</span></div>
@@ -150,7 +150,7 @@ const CampaignMatches = () => {
                       disabled={bookingId === model.id}
                       className="w-full bg-gold text-primary-foreground hover:opacity-90"
                     >
-                      {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : `Book — ₦${campaign.budget_ngn.toLocaleString()}`}
+                      {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : model.rate_ngn == null ? "Set rate to enable booking" : `Book — ₦${Number(model.rate_ngn).toLocaleString()}`}
                     </Button>
                   </div>
                 </div>
