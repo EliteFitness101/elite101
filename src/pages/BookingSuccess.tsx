@@ -35,9 +35,9 @@ const BookingSuccess = () => {
           {status === "success" && (
             <>
               <CheckCircle2 className="h-14 w-14 mx-auto text-neon mb-4" />
-              <h1 className="font-display text-3xl mb-2">Booking confirmed</h1>
+              <h1 className="font-display text-3xl mb-2">Payment received</h1>
               <p className="text-sm text-muted-foreground mb-6">
-                ₦{booking?.amount_ngn?.toLocaleString()} processed. The model has been notified.
+                ₦{booking?.amount_ngn?.toLocaleString()} received. Your booking request is recorded and awaits the model\u2019s confirmation.
               </p>
               <Button asChild className="bg-gold text-primary-foreground"><Link to="/dashboard/brand">Back to dashboard</Link></Button>
             </>

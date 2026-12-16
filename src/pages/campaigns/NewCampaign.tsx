@@ -12,6 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
+const getLocalDateValue = () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 10);
+};
+
 const schema = z.object({
   title: z.string().trim().min(3).max(120),
   brief: z.string().trim().min(10).max(1500),
@@ -19,7 +25,7 @@ const schema = z.object({
   city: z.string().trim().min(2).max(60),
   state: z.string().trim().min(2).max(60),
   budget_ngn: z.coerce.number().int().min(10000),
-  shoot_date: z.string().min(1),
+  shoot_date: z.string().min(1).refine((value) => value >= getLocalDateValue(), "Shoot date must be today or later"),
   slots: z.coerce.number().int().min(1).max(20),
 });
 
@@ -47,7 +53,7 @@ const NewCampaign = () => {
     const parsed = schema.safeParse(form);
     if (!parsed.success) return toast.error(parsed.error.issues[0].message);
     setLoading(true);
-    const { data, error } = await supabase.from("campaigns").insert({ brand_id: brandId, ...parsed.data } as any).select().single();
+    const { data, error } = await supabase.from("campaigns").insert({ brand_id: brandId, ...parsed.data }).select().single();
     if (error) { toast.error(error.message); setLoading(false); return; }
     // Trigger matching
     const { error: mErr } = await supabase.functions.invoke("match-models", { body: { campaign_id: data.id } });
@@ -105,7 +111,7 @@ const NewCampaign = () => {
             </div>
             <div>
               <Label>Shoot date</Label>
-              <Input type="date" value={form.shoot_date} onChange={(e) => setForm({ ...form, shoot_date: e.target.value })} />
+              <Input type="date" min={getLocalDateValue()} value={form.shoot_date} onChange={(e) => setForm({ ...form, shoot_date: e.target.value })} />
             </div>
           </div>
           <Button type="submit" disabled={loading} className="w-full bg-gold text-primary-foreground hover:opacity-90 glow-gold">

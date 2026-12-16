@@ -275,6 +275,7 @@ export type Database = {
           ig_followers: number | null
           instagram: string | null
           phone: string | null
+          rate_ngn: number | null
           score: number | null
           scored_at: string | null
           state: string | null
@@ -298,6 +299,7 @@ export type Database = {
           ig_followers?: number | null
           instagram?: string | null
           phone?: string | null
+          rate_ngn?: number | null
           score?: number | null
           scored_at?: string | null
           state?: string | null
@@ -321,6 +323,7 @@ export type Database = {
           ig_followers?: number | null
           instagram?: string | null
           phone?: string | null
+          rate_ngn?: number | null
           score?: number | null
           scored_at?: string | null
           state?: string | null
@@ -395,6 +398,7 @@ export type Database = {
           status: Database["public"]["Enums"]["model_status"] | null
           tiktok: string | null
           updated_at: string | null
+          rate_ngn: number | null
           user_id: string | null
         }
         Insert: {
@@ -413,6 +417,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["model_status"] | null
           tiktok?: string | null
           updated_at?: string | null
+          rate_ngn?: number | null
           user_id?: string | null
         }
         Update: {
@@ -431,6 +436,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["model_status"] | null
           tiktok?: string | null
           updated_at?: string | null
+          rate_ngn?: number | null
           user_id?: string | null
         }
         Relationships: []

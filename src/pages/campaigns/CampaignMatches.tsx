@@ -29,7 +29,7 @@ const CampaignMatches = () => {
       .order("total_score", { ascending: false });
     const modelIds = (m ?? []).map((r: any) => r.model_id);
     const { data: modelRows } = modelIds.length
-      ? await (supabase as any).from("models_public").select("id, full_name, city, category").in("id", modelIds)
+      ? await supabase.from("models_public").select("id, full_name, city, category, rate_ngn").in("id", modelIds)
       : { data: [] as any[] };
     const { data: photos } = modelIds.length
       ? await supabase.from("model_photos").select("model_id, storage_path, position").in("model_id", modelIds).order("position", { ascending: true })
@@ -63,18 +63,18 @@ const CampaignMatches = () => {
     setRematching(false);
   };
 
-  const book = async (modelId: string) => {
-    if (!campaign || !user) return;
+  const book = async (modelId: string, modelRate: number | null) => {
+    if (!campaign || !user || modelRate == null || modelRate > Number(campaign.budget_ngn)) return;
     setBookingId(modelId);
     try {
       const { data: brand } = await supabase.from("brands").select("id").eq("user_id", user.id).maybeSingle();
       if (!brand) throw new Error("Brand not found");
-      const { data, error } = await supabase.functions.invoke("paystack-init", {
+      const { data, error } = await supabase.functions.invoke("campaign-booking-init", {
         body: {
           campaign_id: campaign.id,
           model_id: modelId,
           brand_id: brand.id,
-          amount_ngn: campaign.budget_ngn,
+          amount_ngn: modelRate,
         },
       });
       if (error) throw error;
@@ -140,17 +140,20 @@ const CampaignMatches = () => {
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />{model.city}
                     </div>
+                    <div className="text-xs text-muted-foreground">
+                      {model.rate_ngn == null ? "Rate not set — confirm before booking" : `Model rate: ₦${Number(model.rate_ngn).toLocaleString()} per model`}
+                    </div>
                     <div className="text-xs text-muted-foreground space-y-0.5">
                       <div>Category fit: <span className="text-foreground">+{bd.category_fit ?? 0}</span></div>
                       <div>Location: <span className="text-foreground">+{bd.location ?? 0}</span></div>
                       <div>ResoFlex™ score: <span className="text-foreground">+{bd.ai_score ?? 0}</span></div>
                     </div>
                     <Button
-                      onClick={() => book(model.id)}
-                      disabled={bookingId === model.id}
+                      onClick={() => book(model.id, model.rate_ngn == null ? null : Number(model.rate_ngn))}
+                      disabled={bookingId === model.id || model.rate_ngn == null || Number(model.rate_ngn) > Number(campaign.budget_ngn)}
                       className="w-full bg-gold text-primary-foreground hover:opacity-90"
                     >
-                      {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : `Book — ₦${campaign.budget_ngn.toLocaleString()}`}
+                      {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : model.rate_ngn == null ? "Set rate to enable booking" : `Book — ₦${Number(model.rate_ngn).toLocaleString()}`}
                     </Button>
                   </div>
                 </div>
