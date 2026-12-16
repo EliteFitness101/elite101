@@ -12,7 +12,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
-const getLocalDateValue = () => {\n  const now = new Date();\n  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());\n  return now.toISOString().slice(0, 10);\n};\n\nconst schema = z.object({
+const getLocalDateValue = () => {
+  const now = new Date();
+  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+  return now.toISOString().slice(0, 10);
+};
+
+const schema = z.object({
   title: z.string().trim().min(3).max(120),
   brief: z.string().trim().min(10).max(1500),
   category: z.enum(["Platinum", "Commercial", "Influencer", "Training"]),
