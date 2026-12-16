@@ -32,7 +32,7 @@ export default async function handler(req: any, res: any) {
     const ranked = (models || [])
       .filter((model) => {
         if (unavailable.has(model.id)) return false;
-        if (campaign.category && model.category !== campaign.category) return false;
+        if (campaign.category && model.category && model.category !== campaign.category) return false;
         if (model.rate_ngn != null && Number(model.rate_ngn) > budget) return false;
         return true;
       })
@@ -48,7 +48,7 @@ export default async function handler(req: any, res: any) {
           model_id: model.id,
           total_score: Math.min(100, category_fit + location + ai_score + budget_fit),
           breakdown: {
-            category_fit, location, ai_score, budget_fit,
+            category_fit, location, ai_score, budget_fit, category_status: model.category == null ? "not_set" : "matched",
             rate_ngn: model.rate_ngn == null ? null : Number(model.rate_ngn),
             rate_status: model.rate_ngn == null ? "not_set" : "within_budget",
             availability_status: "no_conflicting_booking_found",
