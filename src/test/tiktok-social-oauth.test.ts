@@ -3,7 +3,7 @@ import { decryptTokens, encryptTokens, stateHash, TikTokSocialError } from "../.
 
 describe("TikTok Social MCP OAuth security helpers", () => {
   beforeEach(() => {
-    process.env.TIKTOK_SOCIAL_TOKEN_ENCRYPTION_KEY = Buffer.from("elite-ng-tiktok-social-token-key-32").toString("base64");
+    process.env.TIKTOK_SOCIAL_TOKEN_ENCRYPTION_KEY = Buffer.from("elite-tiktok-social-key-32-bytes").toString("base64");
   });
 
   it("hashes OAuth state deterministically without storing the raw state", () => {
@@ -22,7 +22,7 @@ describe("TikTok Social MCP OAuth security helpers", () => {
 
   it("rejects credentials encrypted with a different key", () => {
     const encrypted = encryptTokens({ access_token: "secret" });
-    process.env.TIKTOK_SOCIAL_TOKEN_ENCRYPTION_KEY = Buffer.from("different-tiktok-social-key-32-byte").toString("base64");
+    process.env.TIKTOK_SOCIAL_TOKEN_ENCRYPTION_KEY = Buffer.from("other-tiktok-social-key-32-byte!").toString("base64");
     expect(() => decryptTokens(encrypted)).toThrow(TikTokSocialError);
   });
 });
