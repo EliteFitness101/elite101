@@ -275,6 +275,7 @@ export type Database = {
           ig_followers: number | null
           instagram: string | null
           phone: string | null
+          rate_ngn: number | null
           score: number | null
           scored_at: string | null
           state: string | null
@@ -298,6 +299,7 @@ export type Database = {
           ig_followers?: number | null
           instagram?: string | null
           phone?: string | null
+          rate_ngn?: number | null
           score?: number | null
           scored_at?: string | null
           state?: string | null
@@ -321,6 +323,7 @@ export type Database = {
           ig_followers?: number | null
           instagram?: string | null
           phone?: string | null
+          rate_ngn?: number | null
           score?: number | null
           scored_at?: string | null
           state?: string | null
