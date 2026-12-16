@@ -140,7 +140,10 @@ const CampaignMatches = () => {
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />{model.city}
                     </div>
-                    <div className="text-xs text-muted-foreground">\n                      {model.rate_ngn == null ? "Rate not set — confirm before booking" : `Model rate: ₦${Number(model.rate_ngn).toLocaleString()} per model`}\n                    </div>\n                    <div className="text-xs text-muted-foreground space-y-0.5">
+                    <div className="text-xs text-muted-foreground">
+                      {model.rate_ngn == null ? "Rate not set — confirm before booking" : `Model rate: ₦${Number(model.rate_ngn).toLocaleString()} per model`}
+                    </div>
+                    <div className="text-xs text-muted-foreground space-y-0.5">
                       <div>Category fit: <span className="text-foreground">+{bd.category_fit ?? 0}</span></div>
                       <div>Location: <span className="text-foreground">+{bd.location ?? 0}</span></div>
                       <div>ResoFlex™ score: <span className="text-foreground">+{bd.ai_score ?? 0}</span></div>
