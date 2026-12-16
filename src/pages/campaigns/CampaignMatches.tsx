@@ -29,7 +29,7 @@ const CampaignMatches = () => {
       .order("total_score", { ascending: false });
     const modelIds = (m ?? []).map((r: any) => r.model_id);
     const { data: modelRows } = modelIds.length
-      ? await (supabase as any).from("models_public").select("id, full_name, city, category").in("id", modelIds)
+      ? await (supabase as any).from("models").select("id, full_name, city, category, rate_ngn").in("id", modelIds)
       : { data: [] as any[] };
     const { data: photos } = modelIds.length
       ? await supabase.from("model_photos").select("model_id, storage_path, position").in("model_id", modelIds).order("position", { ascending: true })
@@ -63,8 +63,8 @@ const CampaignMatches = () => {
     setRematching(false);
   };
 
-  const book = async (modelId: string) => {
-    if (!campaign || !user) return;
+  const book = async (modelId: string, modelRate: number | null) => {
+    if (!campaign || !user || modelRate == null || modelRate > Number(campaign.budget_ngn)) return;
     setBookingId(modelId);
     try {
       const { data: brand } = await supabase.from("brands").select("id").eq("user_id", user.id).maybeSingle();
@@ -146,8 +146,8 @@ const CampaignMatches = () => {
                       <div>ResoFlex™ score: <span className="text-foreground">+{bd.ai_score ?? 0}</span></div>
                     </div>
                     <Button
-                      onClick={() => book(model.id)}
-                      disabled={bookingId === model.id}
+                      onClick={() => book(model.id, model.rate_ngn == null ? null : Number(model.rate_ngn))}
+                      disabled={bookingId === model.id || model.rate_ngn == null || Number(model.rate_ngn) > Number(campaign.budget_ngn)}
                       className="w-full bg-gold text-primary-foreground hover:opacity-90"
                     >
                       {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : model.rate_ngn == null ? "Set rate to enable booking" : `Book — ₦${Number(model.rate_ngn).toLocaleString()}`}
