@@ -3,17 +3,8 @@ project_id = "vbqjvmnhdtdhmeeudqnn"
 [functions.score-model]
 verify_jwt = true
 
-[functions.match-models]
-verify_jwt = true
-
-[functions.campaign-booking-init]
-verify_jwt = true
-
 [functions.paystack-init]
 verify_jwt = true
-
-[functions.paystack-verify]
-verify_jwt = false
 
 [functions.paystack-webhook]
 verify_jwt = false
