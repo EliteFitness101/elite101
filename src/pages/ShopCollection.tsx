@@ -268,6 +268,26 @@ export default function ShopCollection() {
               <p className="elite-kicker">RESOFIT × RESOFLEX × ELITE NG</p>
               <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-6xl">{title}</h1>
               <p className="mt-5 max-w-3xl text-sm leading-7 text-white/60">{description}</p>
+              {slug === "elite-creator-fitness" && (
+                <a
+                  href="https://shop.resofit.fit/collections/chatb2k-omni-live-streaming-gadgets"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#e9c979]/40 px-5 py-3 text-sm text-[#f4d58b] transition hover:bg-white/5"
+                >
+                  Shop SupDevice earpiece picks <ArrowRight className="h-4 w-4" />
+                </a>
+              )}
+              {slug === "elite-creator-fitness" && (
+                <a
+                  href="https://shop.resofit.fit/collections/chatb2k-omni-live-streaming-gadgets"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#e9c979]/40 px-5 py-3 text-sm text-[#f4d58b] transition hover:bg-white/5"
+                >
+                  Shop SupDevice earpiece picks <ArrowRight className="h-4 w-4" />
+                </a>
+              )}
               <div className="mt-6 flex flex-wrap gap-2">
                 <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">Canonical collection</span>
                 <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">NGN first-party checkout</span>
