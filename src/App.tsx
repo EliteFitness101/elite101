@@ -32,6 +32,7 @@ const Privacy = lazy(() => import("./pages/Privacy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Marketplace = lazy(() => import("./pages/Marketplace"));
 const ShopCollection = lazy(() => import("./pages/ShopCollection"));
+const ShopIntelligenceRedirect = lazy(() => import("./pages/ShopIntelligenceRedirect"));
 const ModelProfile = lazy(() => import("./pages/ModelProfile"));
 const ModelOnboarding = lazy(() => import("./pages/onboarding/ModelOnboarding"));
 const BrandOnboarding = lazy(() => import("./pages/onboarding/BrandOnboarding"));
@@ -77,6 +78,9 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/marketplace" element={<Marketplace />} />
+            <Route path="/shop/gadgets" element={<ShopIntelligenceRedirect intent="creator" collectionSlug="live-creator-gear" title="Live Creator Gear" />} />
+            <Route path="/shop/accessories" element={<ShopIntelligenceRedirect intent="creator" collectionSlug="live-creator-gear" title="Creator Accessories" />} />
+            <Route path="/shop/digital" element={<ShopIntelligenceRedirect intent="digital" collectionSlug="digital-products" title="Digital Products" />} />
             <Route path="/shop/collection/:slug" element={<ShopCollection />} />
             <Route path="/models/:id" element={<ModelProfile />} />
             <Route path="/booking/success" element={<BookingSuccess />} />
