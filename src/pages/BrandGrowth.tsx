@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 import * as Accordion from "@radix-ui/react-accordion";
 import {
   ArrowRight, BadgeCheck, BriefcaseBusiness, CalendarDays, Check, ChevronDown,
@@ -67,8 +69,51 @@ const growthStyles = `
 export default function BrandGrowth() {
   const [activeChannel, setActiveChannel] = useState("TikTok");
   const [selectedPortfolio, setSelectedPortfolio] = useState("Creator media kit");
+  const [tiktokConnecting, setTiktokConnecting] = useState(false);
   const selected = channels.find((item) => item.name === activeChannel) ?? channels[0];
   const portfolio = portfolioTypes.find((item) => item.title === selectedPortfolio) ?? portfolioTypes[0];
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get("tiktok_social_oauth");
+    if (!status) return;
+    const messages: Record<string, string> = {
+      connected_profile_sync_pending: "TikTok Social MCP authorized. Profile synchronization is the next verification step.",
+      authorization_denied: "TikTok authorization was declined.",
+      state_invalid: "TikTok OAuth state validation failed. Restart the connection.",
+      state_replayed: "This TikTok OAuth callback was already used. Start a new connection.",
+      code_missing: "TikTok returned without an authorization code.",
+      connection_failed: "TikTok authorization could not be persisted. No connected status is being claimed.",
+    };
+    if (status === "connected_profile_sync_pending") toast.success(messages[status]);
+    else toast.error(messages[status] || "TikTok Social connection did not complete.");
+    url.searchParams.delete("tiktok_social_oauth");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }, []);
+
+  const connectTikTokSocial = async () => {
+    setTiktokConnecting(true);
+    try {
+      const { data: { session }, error } = await supabase.auth.getSession();
+      if (error || !session) {
+        toast.error("Sign in to Elite NG before connecting TikTok.");
+        window.location.assign("/auth");
+        return;
+      }
+      const response = await fetch("/api/auth/tiktok-social/start", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        credentials: "same-origin",
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.authorizationUrl !== "string")
+        throw new Error(result.error || "TikTok Social OAuth could not be started.");
+      window.location.assign(result.authorizationUrl);
+    } catch (error: any) {
+      toast.error(error?.message || "TikTok Social connection failed to start.");
+      setTiktokConnecting(false);
+    }
+  };
   return (
     <main className="elite-growth min-h-screen overflow-hidden">
       <Navbar />
@@ -101,7 +146,8 @@ export default function BrandGrowth() {
             <div className="mt-7 flex items-center gap-4"><span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#e9c979]/25 bg-[#e9c979]/[.07]"><selected.icon className="h-7 w-7 text-[#e9c979]"/></span><div><h3 className="text-2xl font-semibold">{selected.name}</h3><p className="mt-1 text-sm text-white/45">{selected.category}</p></div></div>
             <p className="mt-6 max-w-2xl text-sm leading-7 text-white/60">{selected.description}</p>
             <ul className="mt-6 space-y-3">{selected.features.map((feature)=><li key={feature} className="flex gap-3 text-sm text-white/70"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#e9c979]"/>{feature}</li>)}</ul>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row"><Button asChild className="g-cta h-11 rounded-full px-5 font-semibold"><Link to="/auth">{selected.status}<ArrowRight className="ml-2 h-4 w-4"/></Link></Button><Button asChild variant="outline" className="h-11 rounded-full border-white/15 bg-white/[.02] px-5 text-white hover:bg-white/[.06]"><Link to="/questionnaire">Request setup plan</Link></Button></div>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">{selected.name === "TikTok" ? <Button onClick={connectTikTokSocial} disabled={tiktokConnecting} className="g-cta h-11 rounded-full px-5 font-semibold">{tiktokConnecting ? "Starting secure connection…" : "Connect TikTok Social (read-only)"}<ArrowRight className="ml-2 h-4 w-4"/></Button> : <Button asChild className="g-cta h-11 rounded-full px-5 font-semibold"><Link to="/auth">{selected.status}<ArrowRight className="ml-2 h-4 w-4"/></Link></Button>}<Button asChild variant="outline" className="h-11 rounded-full border-white/15 bg-white/[.02] px-5 text-white hover:bg-white/[.06]"><Link to="/questionnaire">Request setup plan</Link></Button></div>
+            {selected.name === "TikTok" && <p className="mt-3 text-xs leading-5 text-amber-100/60">Social MCP provides authorized profile, content and insight tools. It does not grant organic video publishing; publishing remains a separate approved integration.</p>}
             <p className="mt-4 text-xs leading-5 text-white/35">This action opens the existing sign-in journey. It does not by itself authorize a platform, verify a business, or enable automatic posting.</p>
           </motion.article>
         </div>
