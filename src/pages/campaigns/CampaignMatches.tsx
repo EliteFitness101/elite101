@@ -146,7 +146,7 @@ const CampaignMatches = () => {
                   <div className="p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <h3 className="font-display text-xl">{model.full_name}</h3>
-                      {model.category && <Badge variant="outline" className="text-xs">{model.category}</Badge>}
+                      {model.category ? <Badge variant="outline" className="text-xs">{model.category}</Badge> : <span className="text-xs text-amber-600">Category not set — confirm fit</span>}
                     </div>
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />{model.city}

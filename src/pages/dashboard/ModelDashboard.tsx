@@ -39,6 +39,7 @@ const ModelDashboard = () => {
   const [modelLoadError, setModelLoadError] = useState("");
   const [rescoring, setRescoring] = useState(false);
   const [rateInput, setRateInput] = useState("");
+  const [categoryInput, setCategoryInput] = useState("");
   const [rateSaving, setRateSaving] = useState(false);
   const [bookings, setBookings] = useState<any[]>([]);
   const [bufferLoading, setBufferLoading] = useState(false);
@@ -83,6 +84,7 @@ const ModelDashboard = () => {
 
       setModel(m as ModelRow | null);
       setRateInput(m?.rate_ngn == null ? "" : String(m.rate_ngn));
+      setCategoryInput(m?.category ?? "");
       if (!m) {
         setPhotos([]);
         setBookings([]);
@@ -115,7 +117,7 @@ const ModelDashboard = () => {
 
   useEffect(() => { load(); /* eslint-disable-next-line */ }, [user]);
 
-  const saveRate = async () => {
+  const saveCampaignProfile = async () => {
     if (!model || !user) return;
     const value = rateInput.trim() === "" ? null : Number(rateInput);
     if (value !== null && (!Number.isSafeInteger(value) || value < 1)) {
@@ -125,12 +127,12 @@ const ModelDashboard = () => {
     setRateSaving(true);
     try {
       const { error } = await supabase.from("models")
-        .update({ rate_ngn: value })
+        .update({ rate_ngn: value, category: categoryInput || null })
         .eq("id", model.id)
         .eq("user_id", user.id);
       if (error) throw error;
-      setModel({ ...model, rate_ngn: value });
-      toast.success(value == null ? "Campaign rate cleared." : "Campaign rate saved.");
+      setModel({ ...model, rate_ngn: value, category: categoryInput || null });
+      toast.success("Campaign profile saved.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save campaign rate.");
     } finally {
@@ -467,11 +469,20 @@ const ModelDashboard = () => {
             <p className="mt-1 text-sm text-muted-foreground">Set your minimum rate per shoot. Brands can then filter campaign matches against their per-model budget. Leave blank if you prefer to negotiate each brief.</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="flex-1 text-sm">Campaign category
+              <select className="mt-2 w-full rounded-xl border border-border bg-background p-3" value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)}>
+                <option value="">Choose category</option>
+                <option value="Commercial">Commercial</option>
+                <option value="Influencer">Influencer</option>
+                <option value="Training">Training</option>
+                <option value="Platinum">Platinum</option>
+              </select>
+            </label>
             <label className="flex-1 text-sm">Minimum rate (₦ per model)
               <input className="mt-2 w-full rounded-xl border border-border bg-background p-3" type="number" min="1" step="1000" inputMode="numeric" value={rateInput} onChange={(event) => setRateInput(event.target.value)} placeholder="e.g. 25000" />
             </label>
-            <Button onClick={saveRate} disabled={rateSaving} className="bg-gold text-primary-foreground">
-              {rateSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Save rate
+            <Button onClick={saveCampaignProfile} disabled={rateSaving} className="bg-gold text-primary-foreground">
+              {rateSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Save campaign profile
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">Your rate is used for matching and booking quotes; it does not guarantee a booking.</p>
