@@ -6,7 +6,8 @@ create table if not exists public.elite_tiktok_social_oauth_clients (
   registered_at timestamptz not null default now()
 );
 alter table public.elite_tiktok_social_oauth_clients enable row level security;
-revoke all on public.elite_tiktok_social_oauth_clients from anon, authenticated;
+revoke all on public.elite_tiktok_social_oauth_clients from public, anon, authenticated;
+grant all on public.elite_tiktok_social_oauth_clients to service_role;
 
 create table if not exists public.elite_tiktok_social_token_vault (
   id uuid primary key default gen_random_uuid(),
@@ -20,4 +21,5 @@ create table if not exists public.elite_tiktok_social_token_vault (
   updated_at timestamptz not null default now()
 );
 alter table public.elite_tiktok_social_token_vault enable row level security;
-revoke all on public.elite_tiktok_social_token_vault from anon, authenticated;
+revoke all on public.elite_tiktok_social_token_vault from public, anon, authenticated;
+grant all on public.elite_tiktok_social_token_vault to service_role;
