@@ -57,29 +57,40 @@ const CampaignMatches = () => {
   const reMatch = async () => {
     if (!id) return;
     setRematching(true);
-    const { error } = await supabase.functions.invoke("match-models", { body: { campaign_id: id } });
-    if (error) toast.error(error.message);
-    else { toast.success("Re-matched!"); await load(); }
-    setRematching(false);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Sign in to refresh campaign matches.");
+      const response = await fetch("/api/campaigns/match", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ campaign_id: id }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Campaign matching failed.");
+      toast.success(`Matched ${payload.count ?? 0} eligible models.`);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Campaign matching failed.");
+    } finally {
+      setRematching(false);
+    }
   };
 
   const book = async (modelId: string, modelRate: number | null) => {
     if (!campaign || !user || modelRate == null || modelRate > Number(campaign.budget_ngn)) return;
     setBookingId(modelId);
     try {
-      const { data: brand } = await supabase.from("brands").select("id").eq("user_id", user.id).maybeSingle();
-      if (!brand) throw new Error("Brand not found");
-      const { data, error } = await supabase.functions.invoke("campaign-booking-init", {
+      const { data, error } = await supabase.functions.invoke("paystack-init", {
         body: {
+          campaign_action: "init",
           campaign_id: campaign.id,
           model_id: modelId,
-          brand_id: brand.id,
-          amount_ngn: modelRate,
         },
       });
       if (error) throw error;
       if (data?.authorization_url) window.location.href = data.authorization_url;
-      else throw new Error("No checkout URL");
+      else throw new Error(data?.error || "No checkout URL");
     } catch (e: any) {
       toast.error(e.message || "Booking failed");
     } finally {
