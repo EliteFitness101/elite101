@@ -10,7 +10,7 @@ async function mcpJson(response:Response) {
   }
   try{return JSON.parse(raw);}catch{return {error:"TikTok Social MCP returned an unsupported response format."};}
 }
-async function refreshIfNeeded(connection:any,db:any,meta:any) {
+async function refreshIfNeeded(connection:any,db:any,meta:any):Promise<Record<string,unknown>> {
   const tokens=decryptTokens(connection);
   if(Number(connection.token_expires_at?new Date(connection.token_expires_at).getTime():0)>Date.now()+5*60*1000)return tokens;
   if(Number(connection.refresh_token_expires_at?new Date(connection.refresh_token_expires_at).getTime():0)<Date.now())
@@ -20,7 +20,7 @@ async function refreshIfNeeded(connection:any,db:any,meta:any) {
   const updated=await mcpJson(response) as Record<string,unknown>;
   if(!response.ok||typeof updated.access_token!=="string"||typeof updated.refresh_token!=="string")
     throw new TikTokSocialError(401,"TikTok authorization expired; reconnect this account.");
-  const next={...tokens,...updated,client_id:connection.client_id,resource:connection.resource,obtained_at:new Date().toISOString()};
+  const next:Record<string,unknown>={...tokens,...updated,client_id:connection.client_id,resource:connection.resource,obtained_at:new Date().toISOString()};
   const encrypted=encryptTokens(next);
   const accessExpiry=new Date(Date.now()+Number(updated.expires_in||86400)*1000).toISOString();
   const refreshExpiry=new Date(Date.now()+Number(updated.refresh_token_expires_in||31536000)*1000).toISOString();
