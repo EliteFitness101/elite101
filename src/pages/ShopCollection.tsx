@@ -239,6 +239,8 @@ export default function ShopCollection() {
 
   const title = collection?.manifest?.title || collection?.seo?.title || "ResoFit Collection";
   const description = collection?.manifest?.description || collection?.seo?.description || "";
+  const hasFirstPartyCheckout = items.some(({ manifest, product }) => manifest.kind === "first_party_product" && manifest.purchase_enabled === true && product?.published === true && Number(product.variant_price) > 0);
+  const hasSupplierListings = items.some(({ manifest }) => manifest.kind === "external_candidate");
   const filterLabels: string[] = Array.isArray(collection?.manifest?.filters) ? collection.manifest.filters : [];
 
   return (
@@ -269,9 +271,9 @@ export default function ShopCollection() {
               <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-6xl">{title}</h1>
               <p className="mt-5 max-w-3xl text-sm leading-7 text-white/60">{description}</p>
               <div className="mt-6 flex flex-wrap gap-2">
-                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">Canonical collection</span>
-                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">NGN first-party checkout</span>
-                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">Supplier verification enforced</span>
+                <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">ChatB2K recommended collection</span>
+                {hasFirstPartyCheckout && <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">Paystack first-party checkout</span>}
+                {hasSupplierListings && <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-white/65">Direct supplier product pages · separate supplier checkout</span>}
               </div>
             </header>
 
@@ -330,8 +332,12 @@ export default function ShopCollection() {
                       </div>
                       <h2 className="mt-4 text-xl font-semibold">{item.title || "External supplier offer"}</h2>
                       <p className="mt-2 text-sm leading-6 text-white/55">{String(item.description || supplierDetail)}</p>
-                      {Number(item.price) > 0 && <p className="mt-3 text-lg font-semibold text-[#f4d58b]">{Number(item.price_range_max) > Number(item.price) ? `${formatNgn(Number(item.price))}–${formatNgn(Number(item.price_range_max))}` : formatNgn(Number(item.price))} <span className="text-xs font-normal text-white/45">indicative ResoFit price</span></p>}
-                      {Number(item.supplier_price) > 0 && <p className="mt-1 text-xs text-white/40">Supplier reference: {formatNgn(Number(item.supplier_price))}</p>}
+                      {item.price_visibility === "current_supplier_page_snapshot" && Number(item.supplier_price) > 0 && (
+                        <p className="mt-3 text-lg font-semibold text-[#f4d58b]">
+                          {formatNgn(Number(item.supplier_price))}
+                          <span className="ml-2 text-xs font-normal text-white/45">supplier page price snapshot</span>
+                        </p>
+                      )}
                       {(item.source_seller_name || item.stock_label) && <div className="mt-3 flex flex-wrap gap-2 text-xs text-white/45">{item.source_seller_name && <span>Seller: {item.source_seller_name}</span>}{item.stock_label && <span>· Stock: {String(item.stock_label).replaceAll("_", " ")}</span>}{Number(item.stock_quantity) > 0 && <span>· {Number(item.stock_quantity)} shown</span>}</div>}
                       {canExternalCheckout ? (
                         <a href={supplierPageUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-5 inline-flex rounded-full border border-[#e9c979]/40 px-4 py-2 text-sm text-[#f4d58b] hover:bg-white/5">
@@ -339,7 +345,7 @@ export default function ShopCollection() {
                         </a>
                       ) : canViewSupplier ? (
                         <a href={supplierPageUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-5 inline-flex rounded-full border border-white/10 px-4 py-2 text-sm text-white/65 hover:bg-white/5">
-                          View verified supplier page <ArrowRight className="ml-2 h-4 w-4" />
+                          View supplier product page <ArrowRight className="ml-2 h-4 w-4" />
                         </a>
                       ) : (
                         <span className="mt-5 inline-flex rounded-full border border-white/10 px-3 py-1.5 text-xs text-white/45">{supplierState}</span>
