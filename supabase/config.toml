@@ -6,6 +6,9 @@ verify_jwt = true
 [functions.match-models]
 verify_jwt = true
 
+[functions.campaign-booking-init]
+verify_jwt = true
+
 [functions.paystack-init]
 verify_jwt = true
 
