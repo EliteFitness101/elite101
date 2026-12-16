@@ -18,3 +18,26 @@ END $$;
 
 COMMENT ON COLUMN public.models.rate_ngn IS
   'Optional minimum per-model campaign rate in NGN; NULL means not specified.';
+
+-- Preserve the public-profile projection and expose only the additional campaign rate.
+CREATE OR REPLACE VIEW public.models_public AS
+SELECT
+  id,
+  user_id,
+  full_name,
+  age,
+  gender,
+  city,
+  state,
+  instagram,
+  tiktok,
+  bio,
+  category,
+  status,
+  score,
+  ig_followers,
+  created_at,
+  updated_at,
+  rate_ngn
+FROM public.models
+WHERE status = 'approved'::public.model_status;
