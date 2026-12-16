@@ -14,7 +14,7 @@ const BookingSuccess = () => {
   useEffect(() => {
     (async () => {
       if (!reference) { setStatus("failed"); return; }
-      const { data, error } = await supabase.functions.invoke("paystack-verify", { body: { reference } });
+      const { data, error } = await supabase.functions.invoke("paystack-init", { body: { campaign_action: "verify", reference } });
       if (error || !data?.success) { setStatus("failed"); return; }
       setBooking(data.booking);
       setStatus("success");
