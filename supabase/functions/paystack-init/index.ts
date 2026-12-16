@@ -110,8 +110,9 @@ async function handleCampaignBookingInit(body:any,authUser:any,authUserId:string
  if(campaignError)throw campaignError;if(!campaign)return json(404,{error:"campaign_not_found"});
  const {data:brand,error:brandError}=await admin.from("brands").select("id").eq("id",campaign.brand_id).eq("user_id",authUserId).maybeSingle();
  if(brandError)throw brandError;if(!brand)return json(403,{error:"campaign_owner_required"});
- const {data:model,error:modelError}=await admin.from("models").select("id,status,rate_ngn").eq("id",modelId).maybeSingle();
+ const {data:model,error:modelError}=await admin.from("models").select("id,status,rate_ngn,category").eq("id",modelId).maybeSingle();
  if(modelError)throw modelError;if(!model||model.status!=="approved")return json(409,{error:"model_not_bookable"});
+ if(campaign.category&&model.category!==campaign.category)return json(409,{error:"model_category_must_match_campaign"});
  if(model.rate_ngn==null)return json(409,{error:"model_rate_required"});
  const amountNgn=Number(model.rate_ngn);
  if(!Number.isSafeInteger(amountNgn)||amountNgn<1||amountNgn>Number(campaign.budget_ngn))return json(409,{error:"model_rate_exceeds_campaign_budget"});

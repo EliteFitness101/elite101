@@ -77,8 +77,8 @@ const CampaignMatches = () => {
     }
   };
 
-  const book = async (modelId: string, modelRate: number | null) => {
-    if (!campaign || !user || modelRate == null || modelRate > Number(campaign.budget_ngn)) return;
+  const book = async (modelId: string, modelRate: number | null, modelCategory: string | null) => {
+    if (!campaign || !user || modelRate == null || modelRate > Number(campaign.budget_ngn) || !modelCategory || modelCategory !== campaign.category) return;
     setBookingId(modelId);
     try {
       const { data, error } = await supabase.functions.invoke("paystack-init", {
@@ -146,7 +146,7 @@ const CampaignMatches = () => {
                   <div className="p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <h3 className="font-display text-xl">{model.full_name}</h3>
-                      {model.category ? <Badge variant="outline" className="text-xs">{model.category}</Badge> : <span className="text-xs text-amber-600">Category not set — confirm fit</span>}
+                      {model.category ? <Badge variant="outline" className="text-xs">{model.category}</Badge> : <span className="text-xs text-amber-600">Category not set — update profile to book</span>}
                     </div>
                     <div className="text-xs text-muted-foreground flex items-center gap-1">
                       <MapPin className="h-3 w-3" />{model.city}
@@ -160,8 +160,8 @@ const CampaignMatches = () => {
                       <div>ResoFlex™ score: <span className="text-foreground">+{bd.ai_score ?? 0}</span></div>
                     </div>
                     <Button
-                      onClick={() => book(model.id, model.rate_ngn == null ? null : Number(model.rate_ngn))}
-                      disabled={bookingId === model.id || model.rate_ngn == null || Number(model.rate_ngn) > Number(campaign.budget_ngn)}
+                      onClick={() => book(model.id, model.rate_ngn == null ? null : Number(model.rate_ngn), model.category ?? null)}
+                      disabled={bookingId === model.id || model.rate_ngn == null || Number(model.rate_ngn) > Number(campaign.budget_ngn) || !model.category || model.category !== campaign.category}
                       className="w-full bg-gold text-primary-foreground hover:opacity-90"
                     >
                       {bookingId === model.id ? <Loader2 className="h-4 w-4 animate-spin" /> : model.rate_ngn == null ? "Set rate to enable booking" : `Book — ₦${Number(model.rate_ngn).toLocaleString()}`}
