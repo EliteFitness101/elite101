@@ -1,25 +1,32 @@
--- TikTok Social MCP OAuth: isolated client registration and encrypted per-user tokens.
-create table if not exists public.elite_tiktok_social_oauth_clients (
-  singleton boolean primary key default true check (singleton),
-  client_id text not null,
-  redirect_uri text not null,
-  registered_at timestamptz not null default now()
-);
-alter table public.elite_tiktok_social_oauth_clients enable row level security;
-revoke all on public.elite_tiktok_social_oauth_clients from public, anon, authenticated;
-grant all on public.elite_tiktok_social_oauth_clients to service_role;
-
-create table if not exists public.elite_tiktok_social_token_vault (
+-- TikTok Social MCP tokens are isolated from TikTok organic API credentials.
+-- OAuth state/PKCE transactions reuse the existing chatb2k_tiktok_mcp_oauth_pending table.
+create table if not exists public.chatb2k_tiktok_mcp_social_connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  connection_id uuid not null unique references public.elite_social_connections(id) on delete cascade,
+  provider text not null default 'social' check (provider = 'social'),
+  provider_account_id text,
+  account_label text not null default 'TikTok Social account',
+  scopes text[] not null default '{}',
+  client_id text not null,
+  resource text not null,
   token_ciphertext text not null,
   token_iv text not null,
   token_tag text not null,
-  refresh_expires_at timestamptz,
+  token_expires_at timestamptz not null,
+  refresh_token_expires_at timestamptz not null,
+  connection_status text not null default 'connected'
+    check (connection_status in ('connected', 'reauthorization_required', 'revoked', 'error')),
+  last_verified_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-alter table public.elite_tiktok_social_token_vault enable row level security;
-revoke all on public.elite_tiktok_social_token_vault from public, anon, authenticated;
-grant all on public.elite_tiktok_social_token_vault to service_role;
+create index if not exists chatb2k_tiktok_mcp_social_connections_user_idx
+  on public.chatb2k_tiktok_mcp_social_connections (user_id, connection_status, created_at desc);
+create unique index if not exists chatb2k_tiktok_mcp_social_connections_provider_account_idx
+  on public.chatb2k_tiktok_mcp_social_connections (user_id, provider_account_id)
+  where provider_account_id is not null;
+alter table public.chatb2k_tiktok_mcp_social_connections enable row level security;
+revoke all on public.chatb2k_tiktok_mcp_social_connections from public, anon, authenticated;
+grant all on public.chatb2k_tiktok_mcp_social_connections to service_role;
+comment on table public.chatb2k_tiktok_mcp_social_connections is
+  'Server-only encrypted TikTok Social MCP OAuth tokens. Separate from TikTok organic API credentials.';
