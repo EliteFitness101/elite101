@@ -14,6 +14,7 @@ create table if not exists public.chatb2k_tiktok_mcp_social_connections (
   token_tag text not null,
   token_expires_at timestamptz not null,
   refresh_token_expires_at timestamptz not null,
+  refresh_lock_until timestamptz,
   connection_status text not null default 'connected'
     check (connection_status in ('connected', 'reauthorization_required', 'revoked', 'error')),
   last_verified_at timestamptz,
