@@ -124,7 +124,7 @@ const ModelDashboard = () => {
     }
     setRateSaving(true);
     try {
-      const { error } = await (supabase as any).from("models")
+      const { error } = await supabase.from("models")
         .update({ rate_ngn: value })
         .eq("id", model.id)
         .eq("user_id", user.id);
