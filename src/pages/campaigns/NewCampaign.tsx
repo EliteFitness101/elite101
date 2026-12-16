@@ -55,10 +55,22 @@ const NewCampaign = () => {
     setLoading(true);
     const { data, error } = await supabase.from("campaigns").insert({ brand_id: brandId, ...parsed.data }).select().single();
     if (error) { toast.error(error.message); setLoading(false); return; }
-    // Trigger matching
-    const { error: mErr } = await supabase.functions.invoke("match-models", { body: { campaign_id: data.id } });
-    if (mErr) toast.warning("Campaign created. Matching can be re-run from the campaign page.");
-    else toast.success("Campaign created and matched!");
+    // The campaign is persisted before matching; a matching failure never creates a duplicate campaign.
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Sign in to match models.");
+      const response = await fetch("/api/campaigns/match", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ campaign_id: data.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Matching failed.");
+      toast.success(`Campaign created and ${result.count ?? 0} eligible models matched.`);
+    } catch (matchError) {
+      toast.warning(`Campaign created. Matching can be retried from the campaign page. ${matchError instanceof Error ? matchError.message : ""}`);
+    }
     navigate(`/campaigns/${data.id}/matches`);
   };
 

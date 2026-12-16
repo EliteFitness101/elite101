@@ -1,18 +1,171 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { persistedAttributionIdentity } from "./attribution.ts";
 const SUPABASE_URL=Deno.env.get("SUPABASE_URL")!; const SERVICE_KEY=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!; const PAYSTACK_SECRET_KEY=Deno.env.get("PAYSTACK_SECRET_KEY")!;
 if(!PAYSTACK_SECRET_KEY||!PAYSTACK_SECRET_KEY.startsWith("sk_live_"))throw new Error("Production Paystack live secret is required");
 const admin=createClient(SUPABASE_URL,SERVICE_KEY,{auth:{persistSession:false}});
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(status:number,body:unknown)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+
+async function noCappnPaystack(path:string,body:unknown){
+ const response=await fetch("https://api.paystack.co"+path,{method:"POST",headers:{Authorization:`Bearer ${PAYSTACK_SECRET_KEY}`,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+ const payload=await response.json().catch(()=>null);
+ if(!response.ok||payload?.status!==true){console.error("No Cappn Paystack request failed",{path,status:response.status,message:payload?.message??null});throw new Error("no_cappn_paystack_request_failed");}
+ return payload.data;
+}
+async function noCappnFxQuote(){
+ const response=await fetch("https://open.er-api.com/v6/latest/USD",{signal:AbortSignal.timeout(8000)});
+ const payload=await response.json().catch(()=>null),rate=Number(payload?.rates?.NGN),updated=Number(payload?.time_last_update_unix);
+ if(!response.ok||payload?.result!=="success"||!Number.isFinite(rate)||rate<=0||!Number.isFinite(updated)||Date.now()-updated*1000>48*60*60*1000)throw new Error("no_cappn_fx_quote_unavailable");
+ return {rate,source:"open.er-api.com",updated_at:new Date(updated*1000).toISOString()};
+}
+function noCappnSlug(value:string){const base=value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"no-cappn-agency";return base+"-"+crypto.randomUUID().replace(/-/g,"").slice(0,8);}
+
+function noCappnFromHex(value:string){if(!/^[0-9a-f]{64}$/i.test(value))throw new Error("authorization_encryption_key_invalid");return new Uint8Array(value.match(/.{2}/g)!.map(v=>parseInt(v,16)));}
+function noCappnFromBase64(value:string){return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}
+async function noCappnDecrypt(ciphertext:string,iv:string,admin:any){
+ const {data,error}=await admin.rpc("chatb2k_get_runtime_secret",{p_name:"PAYSTACK_AUTH_ENCRYPTION_KEY"});
+ if(error||typeof data!=="string"||!data)throw new Error("authorization_encryption_key_unavailable");
+ const key=await crypto.subtle.importKey("raw",noCappnFromHex(data),"AES-GCM",false,["decrypt"]);
+ const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:noCappnFromBase64(iv)},key,noCappnFromBase64(ciphertext));
+ return new TextDecoder().decode(clear);
+}
+
+async function handleNoCappnInit(body:any,authUser:any,authUserId:string,admin:any){
+ if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
+ const action=String(body?.no_cappn_action??"");
+ if(action==="quote"){
+  const agencyName=String(body?.agency_name??"").trim().slice(0,120);
+  if(agencyName.length<2)return json(400,{error:"agency_name_required"});
+  const fx=await noCappnFxQuote(),amountNgn=Math.round(99*fx.rate);
+  if(!Number.isSafeInteger(amountNgn)||amountNgn<100)return json(503,{error:"invalid_fx_quote"});
+  let {data:plan,error:planLookupError}=await admin.from("no_cappn_billing_plans").select("paystack_plan_code").eq("amount_ngn",amountNgn).maybeSingle();
+  if(planLookupError)throw planLookupError;
+  if(!plan){
+   const created=await noCappnPaystack("/plan",{name:"No Cappn Agency Workspace — USD 99 equivalent",amount:amountNgn*100,interval:"monthly",currency:"NGN"});
+   const planCode=String(created?.plan_code??"");if(!planCode)throw new Error("no_cappn_plan_code_missing");
+   const {error:insertError}=await admin.from("no_cappn_billing_plans").insert({amount_ngn:amountNgn,usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,paystack_plan_code:planCode});
+   if(insertError&&insertError.code!=="23505")throw insertError;
+   const {data:saved,error:savedError}=await admin.from("no_cappn_billing_plans").select("paystack_plan_code").eq("amount_ngn",amountNgn).single();
+   if(savedError)throw savedError;plan=saved;
+  }
+  const reference="NC-"+Date.now()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
+  const {error}=await admin.from("no_cappn_billing_checkouts").insert({reference,auth_user_id:authUserId,email:String(authUser.email).trim().toLowerCase(),agency_name:agencyName,agency_slug:noCappnSlug(agencyName),usd_monthly:99,fx_rate:fx.rate,fx_source:fx.source,amount_ngn:amountNgn,currency:"NGN",paystack_plan_code:plan.paystack_plan_code,status:"quote_pending",recurring_consent:false,metadata:{fx_updated_at:fx.updated_at,quote_created_at:new Date().toISOString()}});
+  if(error)throw error;
+  return json(200,{ok:true,reference,usd_monthly:99,amount_ngn:amountNgn,currency:"NGN",fx_rate:fx.rate,fx_source:fx.source,fx_updated_at:fx.updated_at,authorization_amount_ngn:50,authorization_refundable:true,expires_in_minutes:45});
+ }
+ if(action==="status"||action==="cancel"){
+  const agencyId=String(body?.agency_id??"").trim();
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(agencyId))return json(400,{error:"valid_agency_id_required"});
+  const {data:subscription,error:subscriptionError}=await admin.from("no_cappn_agency_subscriptions")
+   .select("agency_id,checkout_reference,status,usd_monthly,amount_ngn,trial_ends_at,first_charge_at,paystack_subscription_code")
+   .eq("agency_id",agencyId).eq("user_id",authUserId).maybeSingle();
+  if(subscriptionError)throw subscriptionError;
+  if(!subscription)return json(200,{ok:true,subscription:null});
+  if(action==="status")return json(200,{ok:true,subscription});
+  if(!["trialing","active","non_renewing"].includes(String(subscription.status)))return json(409,{error:"subscription_not_cancellable",status:subscription.status});
+  if(subscription.status==="non_renewing")return json(200,{ok:true,cancellation_status:"already_non_renewing"});
+  const {data:auth,error:authError}=await admin.from("no_cappn_billing_authorizations")
+   .select("paystack_email_token_ciphertext,paystack_email_token_iv")
+   .eq("checkout_reference",subscription.checkout_reference).maybeSingle();
+  if(authError)throw authError;
+  if(!auth?.paystack_email_token_ciphertext||!auth?.paystack_email_token_iv)return json(409,{error:"self_service_cancellation_token_unavailable",support_email:"agency@resofit.fit"});
+  const emailToken=await noCappnDecrypt(auth.paystack_email_token_ciphertext,auth.paystack_email_token_iv,admin);
+  await noCappnPaystack("/subscription/disable",{code:subscription.paystack_subscription_code,token:emailToken});
+  const now=new Date().toISOString();
+  const {error:updateError}=await admin.from("no_cappn_agency_subscriptions").update({status:"non_renewing",updated_at:now}).eq("agency_id",agencyId).eq("user_id",authUserId);
+  if(updateError)throw updateError;
+  const {error:checkoutUpdateError}=await admin.from("no_cappn_billing_checkouts").update({status:"non_renewing",updated_at:now}).eq("reference",subscription.checkout_reference);
+  if(checkoutUpdateError)throw checkoutUpdateError;
+  return json(200,{ok:true,cancellation_status:"non_renewing",message:"Paystack accepted the cancellation request. The next recurring debit is disabled."});
+ }
+ if(action==="authorize"){
+  const reference=String(body?.reference??"").trim();
+  if(!/^NC-[A-Z0-9-]{12,80}$/.test(reference)||body?.recurring_consent!==true)return json(400,{error:"explicit_recurring_consent_and_checkout_reference_required"});
+  const {data:checkout,error:lookupError}=await admin.from("no_cappn_billing_checkouts").select("reference,auth_user_id,email,amount_ngn,paystack_plan_code,status,expires_at").eq("reference",reference).eq("auth_user_id",authUserId).maybeSingle();
+  if(lookupError)throw lookupError;
+  if(!checkout||checkout.email!==String(authUser.email).trim().toLowerCase())return json(404,{error:"checkout_not_found"});
+  if(checkout.status!=="quote_pending"||new Date(checkout.expires_at).getTime()<=Date.now())return json(409,{error:"quote_expired_or_already_used"});
+  const consentAt=new Date().toISOString();
+  const {data:claimed,error:claimError}=await admin.from("no_cappn_billing_checkouts").update({recurring_consent:true,recurring_consent_at:consentAt,recurring_consent_version:"no-cappn-recurring-v1",status:"authorization_pending",metadata:{consent_source:"client_enrollment"},updated_at:consentAt}).eq("reference",reference).eq("auth_user_id",authUserId).eq("status","quote_pending").select("reference").maybeSingle();
+  if(claimError)throw claimError;if(!claimed)return json(409,{error:"checkout_already_submitted"});
+  try{
+   const initialized=await noCappnPaystack("/transaction/initialize",{email:checkout.email,amount:5000,currency:"NGN",callback_url:"https://chatb2k.resofit.fit/agency/no-cappn/workspace?authorization=return",channels:["card"],metadata:{checkout_channel:"no_cappn_card_auth",checkout_reference:reference,authorization_amount_kobo:5000,recurring_consent:true,recurring_consent_at:consentAt,recurring_consent_version:"no-cappn-recurring-v1",monthly_amount_ngn:checkout.amount_ngn,monthly_currency:"NGN",monthly_usd_reference:99,paystack_plan_code:checkout.paystack_plan_code,auth_user_id:authUserId}});
+   const transactionReference=String(initialized?.reference??""),authorizationUrl=String(initialized?.authorization_url??"");
+   if(!transactionReference||!authorizationUrl)throw new Error("no_cappn_authorization_url_missing");
+   const {error:updateError}=await admin.from("no_cappn_billing_checkouts").update({verification_transaction_reference:transactionReference,updated_at:new Date().toISOString()}).eq("reference",reference);
+   if(updateError)throw updateError;
+   return json(200,{ok:true,authorization_url:authorizationUrl,reference,authorization_amount_ngn:50});
+  }catch(error){await admin.from("no_cappn_billing_checkouts").update({status:"authorization_failed",updated_at:new Date().toISOString()}).eq("reference",reference).eq("status","authorization_pending");throw error;}
+ }
+ return json(400,{error:"unsupported_no_cappn_action"});
+}
+
+
+async function handleCampaignBookingInit(body:any,authUser:any,authUserId:string,admin:any){
+ if(!authUser?.email_confirmed_at||!authUser?.email)return json(403,{error:"verified_client_account_required"});
+ const campaignId=String(body?.campaign_id??"").trim(),modelId=String(body?.model_id??"").trim();
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ if(!uuid.test(campaignId)||!uuid.test(modelId))return json(400,{error:"valid_campaign_and_model_required"});
+ const {data:campaign,error:campaignError}=await admin.from("campaigns").select("id,brand_id,budget_ngn,slots,shoot_date,status").eq("id",campaignId).maybeSingle();
+ if(campaignError)throw campaignError;if(!campaign)return json(404,{error:"campaign_not_found"});
+ const {data:brand,error:brandError}=await admin.from("brands").select("id").eq("id",campaign.brand_id).eq("user_id",authUserId).maybeSingle();
+ if(brandError)throw brandError;if(!brand)return json(403,{error:"campaign_owner_required"});
+ const {data:model,error:modelError}=await admin.from("models").select("id,status,rate_ngn").eq("id",modelId).maybeSingle();
+ if(modelError)throw modelError;if(!model||model.status!=="approved")return json(409,{error:"model_not_bookable"});
+ if(model.rate_ngn==null)return json(409,{error:"model_rate_required"});
+ const amountNgn=Number(model.rate_ngn);
+ if(!Number.isSafeInteger(amountNgn)||amountNgn<1||amountNgn>Number(campaign.budget_ngn))return json(409,{error:"model_rate_exceeds_campaign_budget"});
+ const {data:match,error:matchError}=await admin.from("matches").select("id").eq("campaign_id",campaignId).eq("model_id",modelId).maybeSingle();
+ if(matchError)throw matchError;if(!match)return json(409,{error:"campaign_match_required"});
+ if(campaign.shoot_date){
+  const {data:conflicts,error:conflictError}=await admin.from("bookings").select("id,campaigns!inner(shoot_date)").eq("model_id",modelId).in("status",["pending","paid","accepted"]).eq("campaigns.shoot_date",campaign.shoot_date);
+  if(conflictError)throw conflictError;if(conflicts?.length)return json(409,{error:"model_has_shoot_date_conflict"});
+ }
+ const {count:activeBookings,error:countError}=await admin.from("bookings").select("id",{count:"exact",head:true}).eq("campaign_id",campaignId).in("status",["pending","paid","accepted"]);
+ if(countError)throw countError;if((activeBookings??0)>=Number(campaign.slots))return json(409,{error:"campaign_slots_reserved"});
+ const reference="ELITECAMP-"+crypto.randomUUID().replace(/-/g,"");
+ const {data:booking,error:bookingError}=await admin.from("bookings").insert({brand_id:brand.id,campaign_id:campaignId,model_id:modelId,amount_ngn:amountNgn,commission_ngn:0,paystack_ref:reference,status:"pending"}).select("id").single();
+ if(bookingError)throw bookingError;
+ const siteUrl=(Deno.env.get("ELITE_PUBLIC_URL")||"https://elite.resofit.fit").replace(/\/$/,"");
+ try{
+  const response=await fetch("https://api.paystack.co/transaction/initialize",{method:"POST",headers:{Authorization:"Bearer "+PAYSTACK_SECRET_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:String(authUser.email).trim().toLowerCase(),amount:amountNgn*100,currency:"NGN",reference,callback_url:siteUrl+"/booking/success",metadata:{booking_id:booking.id,campaign_id:campaignId,model_id:modelId,brand_id:brand.id}}),signal:AbortSignal.timeout(15000)});
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok||payload?.status!==true||payload?.data?.reference!==reference||!payload?.data?.authorization_url)throw new Error("campaign_booking_payment_initialization_failed");
+  return json(200,{booking_id:booking.id,reference,authorization_url:payload.data.authorization_url,amount_ngn:amountNgn});
+ }catch(error){
+  await admin.from("bookings").update({status:"cancelled"}).eq("id",booking.id).eq("status","pending");
+  console.error("campaign booking Paystack initialization failed",String(error));
+  return json(502,{error:"campaign_booking_payment_initialization_failed"});
+ }
+}
+
+async function handleCampaignBookingVerify(body:any,admin:any){
+ const reference=String(body?.reference??"").trim();
+ if(!/^ELITECAMP-[0-9a-f]{32}$/i.test(reference))return json(400,{success:false,error:"valid_campaign_booking_reference_required"});
+ const {data:existing,error:existingError}=await admin.from("bookings").select("id,amount_ngn,status,paystack_ref").eq("paystack_ref",reference).maybeSingle();
+ if(existingError)throw existingError;if(!existing)return json(404,{success:false,error:"booking_reference_not_found"});
+ if(["paid","accepted","completed"].includes(existing.status))return json(200,{success:true,booking:existing});
+ const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+PAYSTACK_SECRET_KEY},signal:AbortSignal.timeout(15000)});
+ const payload=await response.json().catch(()=>null);
+ if(!response.ok||payload?.status!==true)throw new Error("campaign_booking_payment_verification_failed");
+ const transaction=payload.data;
+ if(Number(transaction?.amount)!==Number(existing.amount_ngn)*100||transaction?.currency!=="NGN"||transaction?.reference!==reference)return json(409,{success:false,error:"payment_details_do_not_match_booking"});
+ const success=transaction.status==="success";
+ const {data:booking,error:updateError}=await admin.from("bookings").update({status:success?"paid":"cancelled"}).eq("id",existing.id).eq("paystack_ref",reference).select().maybeSingle();
+ if(updateError)throw updateError;
+ return json(200,{success,booking});
+}
+
 Deno.serve(async(req:Request)=>{try{
  let authUserId:string|null=null;
+ let authUser:any=null;
  let identity:any=null;
  const bearer=req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]??null;
  if(bearer){
    const {data:{user}}=await admin.auth.getUser(bearer);
    if(user){
      authUserId=user.id;
+     authUser=user;
      const {data:identityRow}=await admin.from("resofit_ecosystem_identity")
        .select("email,full_name,phone,rsid")
        .eq("auth_user_id",user.id).maybeSingle();
@@ -22,6 +175,12 @@ Deno.serve(async(req:Request)=>{try{
 
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors}); if(req.method!=="POST")return json(405,{error:"method_not_allowed"});
  let body:any;try{body=await req.json()}catch{return json(400,{error:"invalid_json"})}
+ if(body?.campaign_action==="init"){
+   if(!authUserId||!authUser)return json(401,{error:"authentication_required"});
+   return await handleCampaignBookingInit(body,authUser,authUserId,admin);
+ }
+ if(body?.campaign_action==="verify")return await handleCampaignBookingVerify(body,admin);
+ if(body?.no_cappn_action){if(!authUserId||!authUser)return json(401,{error:"authentication_required"});return await handleNoCappnInit(body,authUser,authUserId,admin)}
  let email=String(body?.email||"").trim().toLowerCase().slice(0,255);
 let name=String(body?.name||"").trim().slice(0,120);
 let phone=String(body?.phone||"").trim().slice(0,32);
@@ -55,7 +214,7 @@ if(!email||!name||!phone)return json(400,{error:"missing_checkout_fields"}); if(
  const nested=body?.attribution&&typeof body.attribution==="object"?body.attribution:{};
  const field=(key:string,max=128)=>String(body?.[key]??nested?.[key]??"").trim().slice(0,max)||null;
  const anonymousId=field("anonymous_id",128);
- const attribution={rsid:field("rsid")||rsid,anonymous_id:anonymousId,ref:field("ref"),ttclid:field("ttclid",255),utm_source:field("utm_source"),utm_medium:field("utm_medium"),utm_campaign:field("utm_campaign"),utm_term:field("utm_term"),utm_content:field("utm_content"),funnel_origin:field("funnel_origin")||"resofit_shop",session_id:field("session_id"),campaign:field("campaign")};
+ const attribution={rsid:field("rsid")||rsid,anonymous_id:anonymousId,ref:field("ref"),referral_captured_at:field("ref")?new Date().toISOString():null,ttclid:field("ttclid",255),utm_source:field("utm_source"),utm_medium:field("utm_medium"),utm_campaign:field("utm_campaign"),utm_term:field("utm_term"),utm_content:field("utm_content"),funnel_origin:field("funnel_origin")||"resofit_shop",session_id:field("session_id"),campaign:field("campaign")};
   const attributionIdentity=persistedAttributionIdentity(attribution);
  const primary=lineItems[0];const checkoutMetadata={sku:primary.sku,variant_sku:primary.sku,product_name:primary.title,line_items:lineItems,customer_name:name,phone,delivery_address:requiresAddress?address:null,checkout_channel:"paystack_direct",marketing_consent:body?.marketing_consent===true,auth_user_id:authUserId,cart_id:cartId,commercial_offer_id:commercial?.offer_id??null,canonical_price_ngn:commercial?.canonical_price_ngn??Number(bySku.get(primary.sku)?.variant_price),eligible_cost_base_ngn:commercial?.eligible_cost_base_ngn??null,final_selling_price_ngn:commercial?.final_selling_price_ngn??amountNgn,gross_margin_ngn:commercial?.gross_margin_ngn??null,commission_basis:commercial?.commission_basis??null,commission_rate_bps:commercial?.commission_rate_bps??null,referral_commission_ngn:commercial?.commission_ngn??null,commercial_rule_version:commercial?.rule_version??null,...attribution,custom_fields:[{display_name:"SKU",variable_name:"variant_sku",value:primary.sku},{display_name:"Phone",variable_name:"phone",value:phone},{display_name:"Delivery",variable_name:"delivery_address",value:requiresAddress?address:"digital"},{display_name:"RSID",variable_name:"rsid",value:rsid}]};
  const {error:subscriberErr}=await admin.from("resoflex_subscribers").upsert({rsid,reference,email,full_name:name,phone,product_id:primary.sku,product_name:lineItems.length===1?primary.title:`${primary.title} + ${lineItems.length-1} more`,amount_paid:amountNgn,currency:"NGN",payment_status:"pending",metadata:checkoutMetadata,updated_at:new Date().toISOString()},{onConflict:"reference"});if(subscriberErr)return json(500,{error:"checkout_order_persistence_failed"});
