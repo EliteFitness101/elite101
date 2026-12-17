@@ -1,4 +1,5 @@
 import {
+  isAllowedUpstreamMediaUrl,
   isPublicReelEligible,
   isVerifiedHostSource,
   isSafePublicMediaUrl,
@@ -67,5 +68,20 @@ Deno.test("public creator mapping requires an active BIGO-verified source", () =
   }
   if (isVerifiedHostSource({ active: true, capture_enabled: true, metadata: { bigo_verified_host: false } })) {
     throw new Error("Unverified source must not map to a public creator");
+  }
+});
+
+Deno.test("private media proxy accepts only approved HTTPS upstream hosts", () => {
+  if (!isAllowedUpstreamMediaUrl("https://www.dropbox.com/s/example/cover.jpg?dl=0")) {
+    throw new Error("Expected approved Dropbox host to pass");
+  }
+  if (!isAllowedUpstreamMediaUrl("https://ab2ttlkn9no0tuoa.public.blob.vercel-storage.com/cover.jpg")) {
+    throw new Error("Expected approved Vercel Blob host to pass");
+  }
+  if (isAllowedUpstreamMediaUrl("https://evil.example/asset.mp4")) {
+    throw new Error("Unapproved host must be rejected");
+  }
+  if (isAllowedUpstreamMediaUrl("http://media.resofit.fit/asset.mp4")) {
+    throw new Error("Non-HTTPS upstream must be rejected");
   }
 });
