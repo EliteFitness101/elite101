@@ -19,8 +19,10 @@ export type PublicBigoCreator = {
 };
 
 export async function getPublicBigoCreators(creatorId?: string): Promise<PublicBigoCreator[]> {
-  const { data, error } = await supabase.functions.invoke("public-bigo-reels", {
-    body: creatorId ? { creator_id: creatorId } : {},
+  const { data, error } = await supabase.functions.invoke("public-model-photo-urls", {
+    body: creatorId
+      ? { action: "bigo_reels", creator_id: creatorId }
+      : { action: "bigo_reels" },
   });
   if (error) throw error;
   if (!data?.ok || !Array.isArray(data.creators)) {
