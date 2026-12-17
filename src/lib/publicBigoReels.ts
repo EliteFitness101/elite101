@@ -26,12 +26,16 @@ export async function getPublicBigoCreators(creatorId?: string): Promise<PublicB
     throw new Error(data?.error || "Creator media is temporarily unavailable.");
   }
 
-  return data.creators.filter((creator: any) =>
-    typeof creator?.id === "string"
-    && typeof creator?.displayName === "string"
-    && Array.isArray(creator?.clips)
-    && creator.clips.every((clip: any) =>
-      typeof clip?.id === "string" && typeof clip?.src === "string"
-    )
-  ) as PublicBigoCreator[];
+  return (data.creators as unknown[]).filter((creator): creator is PublicBigoCreator => {
+    if (!creator || typeof creator !== "object") return false;
+    const candidate = creator as Record<string, unknown>;
+    if (typeof candidate.id !== "string" || typeof candidate.displayName !== "string" || !Array.isArray(candidate.clips)) {
+      return false;
+    }
+    return candidate.clips.every((clip) => {
+      if (!clip || typeof clip !== "object") return false;
+      const item = clip as Record<string, unknown>;
+      return typeof item.id === "string" && typeof item.src === "string";
+    });
+  });
 }
