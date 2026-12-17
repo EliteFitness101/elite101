@@ -72,7 +72,7 @@ function isAllowedUpstreamMediaUrl(value: unknown): value is string {
 }
 
 function publicCreatorLabel(sourceId: string): string {
-  return \`Creator \${sourceId.replace(/-/g, "").slice(0, 6).toUpperCase()}\`;
+  return "Creator " + sourceId.replace(/-/g, "").slice(0, 6).toUpperCase();
 }
 
 async function listPublicBigoCreators(requestedCreatorId: unknown) {
