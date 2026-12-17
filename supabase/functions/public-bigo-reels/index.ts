@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isPublicReelEligible, isSafePublicMediaUrl, isVerifiedHostSource, publicCreatorLabel } from "./policy.ts";
+import { isAllowedUpstreamMediaUrl, isPublicReelEligible, isVerifiedHostSource, publicCreatorLabel } from "./policy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -25,7 +25,7 @@ type PublicClip = {
   height: number | null;
   aspectRatio: string | null;
   capturedAt: string | null;
-  captionsUrl?: string;
+  poster?: string;
 };
 
 Deno.serve(async (req: Request) => {
@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
     // records are never mutated by this endpoint.
     const { data: assets, error: assetError } = await admin
       .from("content_asset_registry")
-      .select("id,canonical_url,asset_type,mime_type,width,height,duration_seconds,aspect_ratio,qa_status,rights_status,origin_review_status,content_origin,rights_evidence,intelligence,created_at")
+      .select("id,canonical_url,asset_type,mime_type,width,height,duration_seconds,aspect_ratio,qa_status,rights_status,origin_review_status,content_origin,rights_evidence,cover_qa,created_at")
       .eq("source_provider", "bigo_live")
       .eq("asset_type", "video")
       .eq("mime_type", "video/mp4")
@@ -93,7 +93,7 @@ Deno.serve(async (req: Request) => {
       const hostId = asset.content_origin.host_id as string;
       const source = sourceByHost.get(hostId);
       if (!source || !activeEliteHosts.has(hostId)) continue;
-      if (!isSafePublicMediaUrl(asset.canonical_url, hostId)) continue;
+      if (!isAllowedUpstreamMediaUrl(asset.canonical_url)) continue;
 
       const creatorId = source.id;
       if (requestedCreatorId && creatorId !== requestedCreatorId) continue;
@@ -105,17 +105,26 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      const captionsUrl = asset.intelligence?.captions_url;
+      const mediaUrl = new URL("/functions/v1/public-bigo-media", SUPABASE_URL);
+      mediaUrl.searchParams.set("asset_id", asset.id);
+      mediaUrl.searchParams.set("kind", "video");
       const clip: PublicClip = {
         id: asset.id,
-        src: asset.canonical_url,
+        src: mediaUrl.toString(),
         durationSeconds: asset.duration_seconds == null ? null : Number(asset.duration_seconds),
         width: asset.width ?? null,
         height: asset.height ?? null,
         aspectRatio: asset.aspect_ratio ?? null,
         capturedAt: typeof asset.content_origin?.captured_at === "string" ? asset.content_origin.captured_at : null,
       };
-      if (isSafePublicMediaUrl(captionsUrl, hostId)) clip.captionsUrl = captionsUrl;
+      const cover = asset.cover_qa ?? {};
+      const coverVerified = cover.cover_verified === true || cover.cover_verified === "true";
+      if (coverVerified && isAllowedUpstreamMediaUrl(cover.cover_url)) {
+        const posterUrl = new URL("/functions/v1/public-bigo-media", SUPABASE_URL);
+        posterUrl.searchParams.set("asset_id", asset.id);
+        posterUrl.searchParams.set("kind", "cover");
+        clip.poster = posterUrl.toString();
+      }
       creators.get(creatorId)!.clips.push(clip);
     }
 
