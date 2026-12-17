@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Clapperboard, LoaderCircle, RefreshCw, Sparkles } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
@@ -9,7 +9,7 @@ export default function CreatorCollection() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
-  const loadCreators = async () => {
+  const loadCreators = useCallback(async () => {
     setLoading(true);
     setFailed(false);
     try {
@@ -21,9 +21,9 @@ export default function CreatorCollection() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { void loadCreators(); }, []);
+  useEffect(() => { void loadCreators(); }, [loadCreators]);
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#09080c] text-white">
