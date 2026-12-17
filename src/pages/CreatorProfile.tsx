@@ -1,0 +1,259 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft, Captions, Clapperboard, Expand, LoaderCircle, MessageCircle,
+  Pause, Play, RefreshCw, Volume2, VolumeX,
+} from "lucide-react";
+import { Navbar } from "@/components/Navbar";
+import { getPublicBigoCreators, type PublicBigoClip, type PublicBigoCreator } from "@/lib/publicBigoReels";
+
+function openCreatorChat(creator: PublicBigoCreator, intent: "message" | "follow") {
+  const request = intent === "follow" ? "Help me follow this creator or find their verified public follow options."
+    : "Help me contact this creator or find their verified public contact options.";
+  window.dispatchEvent(new CustomEvent("elite:chatb2k:open", {
+    detail: {
+      message: `${request} Creator: ${creator.displayName}. Public creator ID: ${creator.id}. This is a concierge enquiry, not a direct host message.`,
+    },
+  }));
+}
+
+type ReelSlideProps = {
+  clip: PublicBigoClip;
+  creator: PublicBigoCreator;
+  index: number;
+  total: number;
+  active: boolean;
+  shouldLoad: boolean;
+  soundEnabled: boolean;
+  onVisibility: (clipId: string, ratio: number) => void;
+  onToggleSound: () => void;
+  onSoundRejected: () => void;
+};
+
+function ReelSlide({
+  clip, creator, index, total, active, shouldLoad, soundEnabled,
+  onVisibility, onToggleSound, onSoundRejected,
+}: ReelSlideProps) {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(false);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries[0];
+      onVisibility(clip.id, entry.isIntersecting ? entry.intersectionRatio : 0);
+    }, { threshold: [0, 0.35, 0.55, 0.75, 1] });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      onVisibility(clip.id, 0);
+    };
+  }, [clip.id, onVisibility]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (shouldLoad) video.load();
+    else video.pause();
+  }, [shouldLoad, clip.src]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!active || paused || !shouldLoad) {
+      video.pause();
+      return;
+    }
+    video.muted = !soundEnabled;
+    video.volume = soundEnabled ? 0.22 : 0;
+    video.play().then(() => setPlaybackBlocked(false)).catch(() => {
+      // Mobile Safari may reject audible playback. Retry muted; never promise sound autoplay.
+      video.muted = true;
+      video.volume = 0;
+      if (soundEnabled) onSoundRejected();
+      video.play().then(() => setPlaybackBlocked(false)).catch(() => setPlaybackBlocked(true));
+    });
+  }, [active, paused, shouldLoad, soundEnabled, onSoundRejected]);
+
+  const toggleFullscreen = async () => {
+    const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
+    if (!video) return;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (video.requestFullscreen) await video.requestFullscreen();
+      else video.webkitEnterFullscreen?.();
+    } catch {
+      setPlaybackBlocked(true);
+    }
+  };
+
+  return (
+    <section ref={sectionRef} className="relative flex min-h-[calc(100svh-4rem)] snap-start items-center justify-center overflow-hidden bg-[#08070b] px-3 py-4 sm:px-6">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_20%_20%,rgba(225,116,153,.13),transparent_45%),radial-gradient(ellipse_at_80%_90%,rgba(226,190,137,.10),transparent_40%)]" />
+      <div className="relative h-[min(82svh,850px)] w-full max-w-[480px] overflow-hidden rounded-[2rem] border border-rose-100/20 bg-[#141017] shadow-[0_24px_100px_rgba(0,0,0,.55)]">
+        {shouldLoad ? (
+          <video
+            ref={videoRef}
+            src={clip.src}
+            aria-label={`Reel ${index + 1} from ${creator.displayName}`}
+            className="absolute inset-0 h-full w-full bg-black object-contain"
+            loop
+            playsInline
+            muted={!soundEnabled}
+            preload="metadata"
+            onError={() => setPlaybackBlocked(true)}
+          >
+            {clip.captionsUrl && (
+              <track kind="captions" src={clip.captionsUrl} srcLang="en" label="English" default={captionsEnabled} />
+            )}
+          </video>
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-[#3b1b2a] via-[#19131d] to-[#08070b]" />
+        )}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/75" />
+        <div className="absolute left-4 right-4 top-4 flex items-center justify-between gap-3">
+          <Link to="/creators" className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full border border-white/20 bg-black/35 px-3 text-xs font-semibold text-white backdrop-blur-xl">
+            <ArrowLeft className="h-4 w-4" /> Collection
+          </Link>
+          <span className="rounded-full border border-rose-100/25 bg-black/35 px-3 py-2 text-[10px] font-semibold uppercase tracking-[.18em] text-rose-100 backdrop-blur-xl">
+            Reel {index + 1} / {total}
+          </span>
+        </div>
+
+        <div className="absolute bottom-5 left-4 right-4 flex items-end justify-between gap-3">
+          <div className="min-w-0 max-w-[72%]">
+            <p className="text-[10px] font-semibold uppercase tracking-[.24em] text-rose-100/80">Creator Collection</p>
+            <h1 className="mt-2 truncate text-2xl font-semibold tracking-tight text-white">{creator.displayName}</h1>
+            <p className="mt-1 text-[11px] text-white/55">Public creator ID · {creator.id.slice(0, 8).toUpperCase()}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" onClick={() => openCreatorChat(creator, "follow")} className="rounded-full border border-rose-100/35 bg-gradient-to-r from-rose-200/25 to-amber-100/10 px-4 py-2.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.2)]">
+                Follow creator
+              </button>
+              <button type="button" onClick={() => openCreatorChat(creator, "message")} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-xl">
+                <MessageCircle className="h-3.5 w-3.5" /> Message
+              </button>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-center gap-3">
+            <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? "Play Reel" : "Pause Reel"} className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+              {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+            </button>
+            <button type="button" onClick={onToggleSound} aria-label={soundEnabled ? "Mute Reel audio" : "Enable Reel audio"} className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+              {soundEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+            </button>
+            {clip.captionsUrl && (
+              <button type="button" onClick={() => setCaptionsEnabled((value) => !value)} aria-label={captionsEnabled ? "Turn captions off" : "Turn captions on"} aria-pressed={captionsEnabled} className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+                <Captions className="h-5 w-5" />
+              </button>
+            )}
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label="View Reel fullscreen" className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+              <Expand className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        {playbackBlocked && (
+          <div className="absolute left-4 right-4 top-1/2 -translate-y-1/2 rounded-2xl border border-white/20 bg-black/65 p-4 text-center text-xs text-white/80 backdrop-blur-xl">
+            Playback needs a tap. Use Play to start this Reel.
+            <button type="button" onClick={() => { setPaused(false); setPlaybackBlocked(false); }} className="mt-3 inline-flex items-center gap-2 rounded-full bg-rose-100 px-4 py-2 font-semibold text-[#24131b]">
+              <Play className="h-3.5 w-3.5" /> Play Reel
+            </button>
+          </div>
+        )}
+        <div className="pointer-events-none absolute inset-x-4 bottom-1 text-center text-[9px] leading-4 text-white/35">
+          ChatB2K concierge entry only · direct creator DMs and end-to-end encryption are not connected.
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export default function CreatorProfile() {
+  const { id } = useParams();
+  const [creator, setCreator] = useState<PublicBigoCreator | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [activeClipId, setActiveClipId] = useState<string | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const visibilityRatios = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setFailed(false);
+    getPublicBigoCreators(id)
+      .then((items) => {
+        if (!active) return;
+        const next = items[0] ?? null;
+        setCreator(next);
+        setActiveClipId(next?.clips[0]?.id ?? null);
+      })
+      .catch((error) => {
+        console.error("Unable to load public creator Reels:", error);
+        if (active) { setCreator(null); setFailed(true); }
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id]);
+
+  const updateVisibility = useCallback((clipId: string, ratio: number) => {
+    visibilityRatios.current.set(clipId, ratio);
+    let bestId: string | null = null;
+    let bestRatio = 0;
+    visibilityRatios.current.forEach((value, key) => {
+      if (value > bestRatio) { bestRatio = value; bestId = key; }
+    });
+    setActiveClipId(bestRatio >= 0.55 ? bestId : null);
+  }, []);
+
+  const activeIndex = useMemo(() => {
+    if (!creator) return 0;
+    const index = creator.clips.findIndex((clip) => clip.id === activeClipId);
+    return index < 0 ? 0 : index;
+  }, [creator, activeClipId]);
+
+  if (loading) {
+    return <main className="min-h-screen bg-[#09080c] text-white"><Navbar /><div className="flex min-h-[70vh] items-center justify-center gap-3 text-sm text-white/55"><LoaderCircle className="h-5 w-5 animate-spin text-rose-200" /> Loading creator Reels…</div></main>;
+  }
+
+  if (failed || !creator) {
+    return (
+      <main className="min-h-screen bg-[#09080c] text-white"><Navbar />
+        <div className="mx-auto max-w-xl px-5 py-24 text-center">
+          <Clapperboard className="mx-auto h-9 w-9 text-rose-200" />
+          <h1 className="mt-5 text-2xl font-semibold">Creator profile unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-white/55">This public creator ID may be invalid or may no longer have rights-approved Reels.</p>
+          <Link to="/creators" className="mt-6 inline-flex items-center gap-2 rounded-full border border-rose-100/30 px-5 py-3 text-sm text-rose-100"><ArrowLeft className="h-4 w-4" /> Creator Collection</Link>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-[#09080c] text-white">
+      <Navbar />
+      <div className="mx-auto max-w-7xl snap-y snap-mandatory overflow-y-auto">
+        {creator.clips.map((clip, index) => (
+          <ReelSlide
+            key={clip.id}
+            clip={clip}
+            creator={creator}
+            index={index}
+            total={creator.clips.length}
+            active={activeClipId === clip.id}
+            shouldLoad={index === activeIndex || index === activeIndex + 1}
+            soundEnabled={soundEnabled}
+            onVisibility={updateVisibility}
+            onToggleSound={() => setSoundEnabled((value) => !value)}
+            onSoundRejected={() => setSoundEnabled(false)}
+          />
+        ))}
+      </div>
+    </main>
+  );
+}
