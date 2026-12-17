@@ -139,7 +139,7 @@ function ReelSlide({
             <p className="mt-1 text-[11px] text-white/55">Public creator ID · {creator.id.slice(0, 8).toUpperCase()}</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" onClick={() => openCreatorChat(creator, "follow")} className="rounded-full border border-rose-100/35 bg-gradient-to-r from-rose-200/25 to-amber-100/10 px-4 py-2.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,.2)]">
-                Follow creator
+                Follow options
               </button>
               <button type="button" onClick={() => openCreatorChat(creator, "message")} className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/40 px-4 py-2.5 text-xs font-semibold text-white backdrop-blur-xl">
                 <MessageCircle className="h-3.5 w-3.5" /> Message
