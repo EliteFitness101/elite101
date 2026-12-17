@@ -60,3 +60,24 @@ export function isVerifiedHostSource(source: {
     && source.capture_enabled === true
     && source.metadata?.bigo_verified_host === true;
 }
+
+export function isAllowedUpstreamMediaUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length < 12 || value.length > 4096) return false;
+  try {
+    const url = new URL(value);
+    const allowedHosts = new Set([
+      "vbqjvmnhdtdhmeeudqnn.supabase.co",
+      "media.resofit.fit",
+      "dl.dropboxusercontent.com",
+      "www.dropbox.com",
+      "ab2ttlkn9no0tuoa.public.blob.vercel-storage.com",
+    ]);
+    return url.protocol === "https:"
+      && allowedHosts.has(url.hostname.toLowerCase())
+      && !url.username
+      && !url.password
+      && !url.port;
+  } catch {
+    return false;
+  }
+}
