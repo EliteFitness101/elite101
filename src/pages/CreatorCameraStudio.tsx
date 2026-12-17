@@ -118,7 +118,7 @@ export default function CreatorCameraStudio() {
     canvas.height = video.videoHeight;
     const context = canvas.getContext("2d");
     if (!context) return;
-    context.filter = look.filter === "none" ? "none" : look.filter;
+    context.filter = previewFilter;
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
     const link = document.createElement("a");
     link.download = `creator-studio-${new Date().toISOString().replace(/[:.]/g, "-")}.jpg`;
