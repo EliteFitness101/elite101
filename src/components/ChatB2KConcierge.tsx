@@ -27,7 +27,7 @@ function anonymousChatOwner(): string {
 }
 
 export function ChatB2KConcierge() {
-  const { user } = useAuth();
+  const { user, roles } = useAuth();
   const [anonymousOwner] = useState(() => anonymousChatOwner());
   const storageKey = `elite:chatb2k:history:${user?.id || anonymousOwner}`;
   // Messages are tagged with the owner key that finished hydration. During an
@@ -123,6 +123,7 @@ export function ChatB2KConcierge() {
                 <button onClick={() => setOpen(false)} aria-label="Close assistant" className="rounded-full p-2 text-white/65 hover:bg-white/10"><X className="h-4 w-4" /></button>
               </div>
               <a href="https://slink.bigovideo.tv/dpQ6ls?new_source=5" target="_blank" rel="noreferrer" className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-amber-200 px-4 py-3 text-sm font-bold text-black transition hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Join BIGO Agency <ArrowRight className="h-4 w-4" /></a>
+              {Array.isArray(roles) && roles.includes("admin") && <button type="button" onClick={() => { setOpen(false); navigate("/dashboard/omni-orchestrator"); }} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-200/25 bg-gradient-to-r from-rose-500/15 to-amber-200/10 px-4 py-3 text-sm font-semibold text-rose-100 transition hover:border-rose-200/50 hover:bg-rose-500/20"><Sparkles className="h-4 w-4" /> Open Omni Orchestrator <ArrowRight className="h-4 w-4" /></button>}
               <p className="mt-2 text-[11px] leading-4 text-white/55">New to BIGO? The invitation should take you to the app install or account flow. Return here after accepting for Elite NG onboarding.</p>
               <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-black/25 p-1">
                 <button onClick={() => setPersona("coach-b2k")} className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${persona === "coach-b2k" ? "bg-amber-200 text-black" : "text-white/65 hover:bg-white/5"}`}>Coach B2K · Firm & caring</button>
