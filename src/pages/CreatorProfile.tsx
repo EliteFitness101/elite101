@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft, Captions, Clapperboard, Expand, LoaderCircle, MessageCircle,
-  Pause, Play, RefreshCw, Volume2, VolumeX,
+  Pause, Play, Volume2, VolumeX,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { getPublicBigoCreators, type PublicBigoClip, type PublicBigoCreator } from "@/lib/publicBigoReels";
