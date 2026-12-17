@@ -84,6 +84,16 @@ export default function CreatorCollection() {
                 to={`/creators/${creator.id}`}
                 className="group relative isolate min-h-64 overflow-hidden rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-[#291722] via-[#17131d] to-[#111116] p-5 shadow-xl shadow-black/20 transition duration-300 hover:-translate-y-1 hover:border-rose-200/40"
               >
+                {creator.clips[0]?.poster && (
+                  <img
+                    src={creator.clips[0].poster}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25 transition duration-500 group-hover:opacity-40"
+                  />
+                )}
                 <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-rose-300/15 blur-3xl transition group-hover:bg-rose-300/25" />
                 <div className="pointer-events-none absolute -bottom-20 -left-12 h-48 w-48 rounded-full bg-amber-100/10 blur-3xl" />
                 <div className="relative flex h-full min-h-52 flex-col">
