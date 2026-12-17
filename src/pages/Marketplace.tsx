@@ -35,7 +35,7 @@ const Marketplace = () => {
         const ids = (data ?? []).flatMap((model) => model.id ? [model.id] : []);
         const { data: photoRows, error: photoError } = ids.length
           ? await supabase.from("model_photos").select("model_id, storage_path, position").in("model_id", ids).order("position", { ascending: true })
-          : { data: [] as any[], error: null };
+          : { data: [] as Array<{ model_id: string; storage_path: string; position: number }>, error: null };
         if (photoError) throw photoError;
         const firstPathByModel = new Map<string, string>();
         (photoRows ?? []).forEach((photo) => {
