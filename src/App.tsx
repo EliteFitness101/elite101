@@ -10,27 +10,13 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
 import { captureEliteAttribution } from "@/lib/eliteAttribution";
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 const Pathways = lazy(() => import("./pages/Pathways"));
 const Auth = lazy(() => import("./pages/Auth"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Marketplace = lazy(() => import("./pages/Marketplace"));
+const CreatorCollection = lazy(() => import("./pages/CreatorCollection"));
+const CreatorProfile = lazy(() => import("./pages/CreatorProfile"));
 const ShopCollection = lazy(() => import("./pages/ShopCollection"));
 const ModelProfile = lazy(() => import("./pages/ModelProfile"));
 const ModelOnboarding = lazy(() => import("./pages/onboarding/ModelOnboarding"));
@@ -79,6 +65,8 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/marketplace" element={<Marketplace />} />
+            <Route path="/creators" element={<CreatorCollection />} />
+            <Route path="/creators/:id" element={<CreatorProfile />} />
             <Route path="/shop/collection/:slug" element={<ShopCollection />} />
             <Route path="/models/:id" element={<ModelProfile />} />
             <Route path="/booking/success" element={<BookingSuccess />} />

@@ -30,8 +30,6 @@ export function ChatB2KConcierge() {
   const { user, roles } = useAuth();
   const [anonymousOwner] = useState(() => anonymousChatOwner());
   const storageKey = `elite:chatb2k:history:${user?.id || anonymousOwner}`;
-  // Messages are tagged with the owner key that finished hydration. During an
-  // account transition, the previous owner's messages are never rendered or saved.
   const [historyState, setHistoryState] = useState<{ ownerKey: string | null; messages: ChatMessage[] }>({
     ownerKey: null,
     messages: [WELCOME_MESSAGE],
@@ -66,10 +64,19 @@ export function ChatB2KConcierge() {
   }, [storageKey]);
 
   useEffect(() => {
-    // Never write until the messages in memory belong to this exact account key.
     if (!historyReady || historyState.ownerKey !== storageKey) return;
     localStorage.setItem(storageKey, JSON.stringify(historyState.messages.slice(-100)));
   }, [historyReady, historyState, storageKey]);
+
+  useEffect(() => {
+    const openWithCreatorContext = (event: Event) => {
+      const detail = (event as CustomEvent<{ message?: unknown }>).detail;
+      setOpen(true);
+      if (typeof detail?.message === "string" && detail.message.length <= 1000) setMessage(detail.message);
+    };
+    window.addEventListener("elite:chatb2k:open", openWithCreatorContext);
+    return () => window.removeEventListener("elite:chatb2k:open", openWithCreatorContext);
+  }, []);
 
   const sendMessage = async (override?: string) => {
     const text = (override ?? message).trim();
