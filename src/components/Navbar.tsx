@@ -60,6 +60,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4">
             <Link to="/explore" className="text-sm text-amber-200 hover:text-foreground transition">Explore Elite Media</Link>
             <Link to="/marketplace" className="text-sm text-muted-foreground hover:text-foreground transition">Marketplace</Link>
+            <Link to="/creators" className="text-sm text-muted-foreground hover:text-rose-200 transition">Creator Reels</Link>
             <a href="/#how" className="text-sm text-muted-foreground hover:text-foreground transition">How it works</a>
           </nav>
         )}
@@ -116,6 +117,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
               <>
                 <Link onClick={closeMobileMenu} to="/explore" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Explore Elite Media</Link>
                 <Link onClick={closeMobileMenu} to="/marketplace" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Marketplace</Link>
+                <Link onClick={closeMobileMenu} to="/creators" className="rounded-xl px-3 py-3 text-sm text-rose-100 hover:bg-white/5">Creator Reels</Link>
                 <a onClick={closeMobileMenu} href="/#how" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">How it works</a>
               </>
             )}
