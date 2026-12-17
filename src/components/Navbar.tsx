@@ -27,7 +27,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
       .order("created_at", { ascending: false })
       .limit(10);
     const now = Date.now();
-    const hasActiveEliteAccess = (data ?? []).some((request: any) =>
+    const hasActiveEliteAccess = (data ?? []).some((request) =>
       (request.subscription_status === "trial" && request.trial_starts_at && request.trial_ends_at &&
         new Date(request.trial_starts_at).getTime() <= now && new Date(request.trial_ends_at).getTime() > now) ||
       ["active", "paid", "subscribed"].includes(String(request.subscription_status || "").toLowerCase())
