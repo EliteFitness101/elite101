@@ -8,8 +8,17 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowRight, Clapperboard, Loader2, MapPin } from "lucide-react";
 
+type MarketplaceModel = {
+  id: string;
+  full_name: string;
+  city: string | null;
+  score: number | null;
+  category: string | null;
+  photoUrl: string;
+};
+
 const Marketplace = () => {
-  const [models, setModels] = useState<any[]>([]);
+  const [models, setModels] = useState<MarketplaceModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("all");
@@ -18,25 +27,33 @@ const Marketplace = () => {
     let active = true;
     (async () => {
       try {
-        const { data, error } = await (supabase as any)
+        const { data, error } = await supabase
           .from("models_public")
           .select("id, full_name, city, score, category")
           .order("score", { ascending: false, nullsFirst: false });
         if (error) throw error;
-        const ids = (data ?? []).map((model: any) => model.id);
+        const ids = (data ?? []).flatMap((model) => model.id ? [model.id] : []);
         const { data: photoRows, error: photoError } = ids.length
           ? await supabase.from("model_photos").select("model_id, storage_path, position").in("model_id", ids).order("position", { ascending: true })
           : { data: [] as any[], error: null };
         if (photoError) throw photoError;
         const firstPathByModel = new Map<string, string>();
-        (photoRows ?? []).forEach((photo: any) => {
+        (photoRows ?? []).forEach((photo) => {
           if (!firstPathByModel.has(photo.model_id)) firstPathByModel.set(photo.model_id, photo.storage_path);
         });
         const urls = await getPublicModelPhotoUrls([...firstPathByModel.values()]);
-        const enriched = (data ?? []).map((model: any) => ({
-          ...model,
-          photoUrl: urls.get(firstPathByModel.get(model.id) ?? "") ?? "",
-        }));
+        const enriched: MarketplaceModel[] = (data ?? []).flatMap((model) => {
+          if (!model.id || !model.full_name) return [];
+          const storagePath = firstPathByModel.get(model.id) ?? "";
+          return [{
+            id: model.id,
+            full_name: model.full_name,
+            city: model.city,
+            score: model.score,
+            category: model.category,
+            photoUrl: urls.get(storagePath) ?? "",
+          }];
+        });
         if (active) setModels(enriched);
       } catch (error) {
         console.error("Unable to load approved model marketplace:", error);
