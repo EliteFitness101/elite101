@@ -50,3 +50,13 @@ export function isSafePublicMediaUrl(value: unknown, hostId: string): value is s
 export function publicCreatorLabel(sourceId: string): string {
   return `Creator ${sourceId.replace(/-/g, "").slice(0, 6).toUpperCase()}`;
 }
+
+export function isVerifiedHostSource(source: {
+  active?: boolean | null;
+  capture_enabled?: boolean | null;
+  metadata?: Record<string, unknown> | null;
+}): boolean {
+  return source.active === true
+    && source.capture_enabled === true
+    && source.metadata?.bigo_verified_host === true;
+}
