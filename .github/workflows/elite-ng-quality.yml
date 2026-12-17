@@ -47,7 +47,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Elite Media checkout, Paystack webhook and public BIGO Reels API
-        run: deno check --node-modules-dir=manual supabase/functions/elite-media-checkout/index.ts supabase/functions/elite-media-checkout-status/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/elite-host-apply/index.ts supabase/functions/paystack-init/index.ts supabase/functions/public-bigo-reels/index.ts
+        run: deno check --node-modules-dir=manual supabase/functions/elite-media-checkout/index.ts supabase/functions/elite-media-checkout-status/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/elite-host-apply/index.ts supabase/functions/paystack-init/index.ts supabase/functions/public-bigo-reels/index.ts supabase/functions/public-bigo-media/index.ts
       - name: Test public BIGO Reels eligibility policy
         run: deno test supabase/functions/public-bigo-reels/policy.test.ts
       - name: Lint changed production paths
