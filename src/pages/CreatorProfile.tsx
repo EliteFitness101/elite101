@@ -187,6 +187,7 @@ export default function CreatorProfile() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [activeClipId, setActiveClipId] = useState<string | null>(null);
+  const [lastActiveClipId, setLastActiveClipId] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const visibilityRatios = useRef(new Map<string, number>());
 
@@ -200,6 +201,7 @@ export default function CreatorProfile() {
         const next = items[0] ?? null;
         setCreator(next);
         setActiveClipId(next?.clips[0]?.id ?? null);
+        setLastActiveClipId(next?.clips[0]?.id ?? null);
       })
       .catch((error) => {
         console.error("Unable to load public creator Reels:", error);
@@ -218,14 +220,19 @@ export default function CreatorProfile() {
     visibilityRatios.current.forEach((value, key) => {
       if (value > bestRatio) { bestRatio = value; bestId = key; }
     });
-    setActiveClipId(bestRatio >= 0.55 ? bestId : null);
+    if (bestRatio >= 0.55 && bestId) {
+      setActiveClipId(bestId);
+      setLastActiveClipId(bestId);
+    } else {
+      setActiveClipId(null);
+    }
   }, []);
 
   const activeIndex = useMemo(() => {
     if (!creator) return 0;
-    const index = creator.clips.findIndex((clip) => clip.id === activeClipId);
+    const index = creator.clips.findIndex((clip) => clip.id === lastActiveClipId);
     return index < 0 ? 0 : index;
-  }, [creator, activeClipId]);
+  }, [creator, lastActiveClipId]);
 
   if (loading) {
     return <main className="min-h-screen bg-[#09080c] text-white"><Navbar /><div className="flex min-h-[70vh] items-center justify-center gap-3 text-sm text-white/55"><LoaderCircle className="h-5 w-5 animate-spin text-rose-200" /> Loading creator Reels…</div></main>;
