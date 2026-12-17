@@ -1,5 +1,6 @@
 import {
   isPublicReelEligible,
+  isVerifiedHostSource,
   isSafePublicMediaUrl,
   publicCreatorLabel,
 } from "./policy.ts";
@@ -58,4 +59,13 @@ Deno.test("media URL must use an approved HTTPS host and must not expose BIGO ID
 Deno.test("public creator label is derived from opaque source UUID", () => {
   const label = publicCreatorLabel("7ae90aba-e045-4e86-9edb-0438b7b4343a");
   if (label !== "Creator 7AE90A") throw new Error(`Unexpected label: ${label}`);
+});
+
+Deno.test("public creator mapping requires an active BIGO-verified source", () => {
+  if (!isVerifiedHostSource({ active: true, capture_enabled: true, metadata: { bigo_verified_host: true } })) {
+    throw new Error("Expected verified active source to pass");
+  }
+  if (isVerifiedHostSource({ active: true, capture_enabled: true, metadata: { bigo_verified_host: false } })) {
+    throw new Error("Unverified source must not map to a public creator");
+  }
 });
