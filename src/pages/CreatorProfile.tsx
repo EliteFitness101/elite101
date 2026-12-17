@@ -107,6 +107,7 @@ function ReelSlide({
           <video
             ref={videoRef}
             src={clip.src}
+            poster={clip.poster}
             aria-label={`Reel ${index + 1} from ${creator.displayName}`}
             className="absolute inset-0 h-full w-full bg-black object-contain"
             loop
