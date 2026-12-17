@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 export type PublicBigoClip = {
   id: string;
   src: string;
+  poster?: string;
   durationSeconds: number | null;
   width: number | null;
   height: number | null;
