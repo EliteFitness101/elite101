@@ -46,7 +46,7 @@ function ReelSlide({
     Array.from(video.textTracks).forEach((track) => {
       track.mode = captionsEnabled ? "showing" : "disabled";
     });
-  }, [captionsEnabled]);
+  }, [captionsEnabled, shouldLoad]);
 
   useEffect(() => {
     const node = sectionRef.current;
@@ -209,6 +209,8 @@ export default function CreatorProfile() {
     return () => { active = false; };
   }, [id]);
 
+  const disableSound = useCallback(() => setSoundEnabled(false), []);
+
   const updateVisibility = useCallback((clipId: string, ratio: number) => {
     visibilityRatios.current.set(clipId, ratio);
     let bestId: string | null = null;
@@ -258,7 +260,7 @@ export default function CreatorProfile() {
             soundEnabled={soundEnabled}
             onVisibility={updateVisibility}
             onToggleSound={() => setSoundEnabled((value) => !value)}
-            onSoundRejected={() => setSoundEnabled(false)}
+            onSoundRejected={disableSound}
           />
         ))}
       </div>
