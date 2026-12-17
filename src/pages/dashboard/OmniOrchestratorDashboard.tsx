@@ -14,7 +14,7 @@ type Snapshot = {
   source_project: string;
   source_project_ref: string;
   authority: { caller_email: string; can_control: boolean; global_kill_switch: boolean; global_kill_reason: string | null; global_kill_switched_at: string | null };
-  summary: Record<string, number | string[]>;
+  summary: { registered_agents: number; enabled_and_registry_callable: number; canonical_nodes: number; worker_agents: number; tool_gateway_audit_events: number; missing_agent_ids: string[] };
   agents: Array<{ agent_id: string; name: string; domain: string; purpose: string; status: string; enabled: boolean; health_status: string; model: string | null; permission_level: string; kill_switch_enabled: boolean; historical: { matched_runs: number; matched_tasks: number; matched_learning_events: number; last_run_at: string | null }; runtime_evidence: string }>;
   routes: Array<{ route_id: string; provider: string; service_type: string; status: string; owner_node_id: string | null; endpoint_class: string | null; updated_at: string }>;
   recent_runs: Array<{ id: string; run_key: string; engine: string; status: string; started_at: string; completed_at: string | null; counts: Record<string, number> | null }>;
@@ -23,7 +23,7 @@ type Snapshot = {
 };
 
 const dateLabel = (value?: string | null) => value ? new Date(value).toLocaleString() : "Not recorded";
-const statusTone = (value?: string) => ["ENABLED", "healthy", "success", "completed", "active", "configured"].includes(String(value || "").toLowerCase()) ? "default" : "secondary";
+const statusTone = (value?: string) => ["enabled", "healthy", "success", "completed", "active", "configured"].includes(String(value || "").toLowerCase()) ? "default" : "secondary";
 
 export default function OmniOrchestratorDashboard() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
