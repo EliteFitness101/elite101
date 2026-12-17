@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { isPublicReelEligible, isSafePublicMediaUrl, publicCreatorLabel } from "./policy.ts";
+import { isPublicReelEligible, isSafePublicMediaUrl, isVerifiedHostSource, publicCreatorLabel } from "./policy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -65,7 +65,7 @@ Deno.serve(async (req: Request) => {
 
     const [{ data: sourceRows, error: sourceError }, { data: activeHostRows, error: hostError }] = await Promise.all([
       admin.from("bigo_sources")
-        .select("id,bigo_id,active,capture_enabled,created_at")
+        .select("id,bigo_id,active,capture_enabled,metadata,created_at")
         .in("bigo_id", hostIds)
         .eq("active", true)
         .eq("capture_enabled", true)
@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
     // duplicate source rows exist. Raw BIGO IDs are used only server-side.
     const sourceByHost = new Map<string, { id: string }>();
     for (const row of sourceRows ?? []) {
-      if (typeof row.bigo_id === "string" && typeof row.id === "string" && !sourceByHost.has(row.bigo_id)) {
+      if (typeof row.bigo_id === "string" && typeof row.id === "string" && isVerifiedHostSource(row) && !sourceByHost.has(row.bigo_id)) {
         sourceByHost.set(row.bigo_id, { id: row.id });
       }
     }
