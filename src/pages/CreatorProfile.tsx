@@ -41,6 +41,14 @@ function ReelSlide({
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
 
   useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    Array.from(video.textTracks).forEach((track) => {
+      track.mode = captionsEnabled ? "showing" : "disabled";
+    });
+  }, [captionsEnabled]);
+
+  useEffect(() => {
     const node = sectionRef.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
@@ -235,9 +243,9 @@ export default function CreatorProfile() {
   }
 
   return (
-    <main className="min-h-screen bg-[#09080c] text-white">
+    <main className="h-[100svh] overflow-y-auto snap-y snap-mandatory bg-[#09080c] text-white">
       <Navbar />
-      <div className="mx-auto max-w-7xl snap-y snap-mandatory overflow-y-auto">
+      <div className="mx-auto max-w-7xl">
         {creator.clips.map((clip, index) => (
           <ReelSlide
             key={clip.id}
