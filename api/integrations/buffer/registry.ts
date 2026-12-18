@@ -55,8 +55,10 @@ export default async function handler(req: any, res: any) {
         if (row.bigo_id && snapshot?.lastSyncedAt) syncedHosts.set(row.bigo_id, snapshot);
       }
       const hostSnapshots = [...syncedHosts.values()];
+      const canonicalHostSnapshots = hostSnapshots.filter((snapshot) => snapshot.canonicalRosterMember !== false && snapshot.roster?.hostRosterTier !== "registry_only_unlisted");
+      const registryOnlySnapshots = hostSnapshots.filter((snapshot) => snapshot.canonicalRosterMember === false || snapshot.roster?.hostRosterTier === "registry_only_unlisted");
       const firstSnapshot = hostSnapshots[0] || null;
-      const sumHostCount = (field: string) => hostSnapshots.reduce((sum, snapshot) => sum + Number(snapshot.observedCounts?.[field] || 0), 0);
+      const sumHostCount = (field: string) => canonicalHostSnapshots.reduce((sum, snapshot) => sum + Number(snapshot.observedCounts?.[field] || 0), 0);
       const qaCounts = { approved: 0, pending: 0, hold: 0, other: 0, total: (bigoAssetStatusRows || []).length };
       for (const row of bigoAssetStatusRows || []) {
         if (row.qa_status === "approved") qaCounts.approved++;
@@ -71,10 +73,17 @@ export default async function handler(req: any, res: any) {
         observedCounts: firstSnapshot.observedCounts,
         sourceRows: (bigoSourceRows || []).filter((row: any) => row.metadata?.dropbox_sync?.lastSyncedAt).length,
         uniqueHosts: hostSnapshots.length,
+        canonicalRosterHosts: canonicalHostSnapshots.length,
+        registryOnlyUnlistedHosts: registryOnlySnapshots.length,
+        sourceRegistry: {
+          distinctHostIds: Number(firstSnapshot.roster?.sourceRegistryDistinctHostIds || hostSnapshots.length),
+          bigoVerifiedHostFlags: Number(firstSnapshot.roster?.sourceRegistryBigoVerifiedHostFlags || 0),
+          registryOnlyUnlistedHostIds: Number(firstSnapshot.roster?.registryOnlyUnlistedHostIds || registryOnlySnapshots.length),
+        },
         counts: {
-          hostsWithRetainedMedia: hostSnapshots.filter((snapshot) => Number(snapshot.observedCounts?.retainedMp4FilesForHost || 0) > 0).length,
-          hostsWithFolder: hostSnapshots.filter((snapshot) => snapshot.hostFolderPresent === true).length,
-          hostsWithoutFolder: hostSnapshots.filter((snapshot) => snapshot.hostFolderPresent !== true).length,
+          hostsWithRetainedMedia: canonicalHostSnapshots.filter((snapshot) => Number(snapshot.observedCounts?.retainedMp4FilesForHost || 0) > 0).length,
+          hostsWithFolder: canonicalHostSnapshots.filter((snapshot) => snapshot.hostFolderPresent === true).length,
+          hostsWithoutFolder: canonicalHostSnapshots.filter((snapshot) => snapshot.hostFolderPresent !== true).length,
           hostFolderMp4Files: sumHostCount("hostFolderMp4Files"),
           rootRawCaptureFiles: sumHostCount("rootRawMp4Files"),
           rootProcessedDescendantFiles: sumHostCount("rootProcessedMp4Files"),
