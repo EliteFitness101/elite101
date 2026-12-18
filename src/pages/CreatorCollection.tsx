@@ -43,8 +43,8 @@ export default function CreatorCollection() {
           </p>
           <div className="mt-7 flex flex-wrap items-center gap-3 text-xs text-[#806d79]">
             <span className="rounded-full border border-rose-100 bg-white/80 px-3 py-2 shadow-sm">Rose-gold glass</span>
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2">Vertical Reels</span>
-            <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2">Rights-filtered media</span>
+            <span className="rounded-full border border-rose-100 bg-white/85 px-3 py-2 shadow-sm">Vertical Reels</span>
+            <span className="rounded-full border border-rose-100 bg-white/85 px-3 py-2 shadow-sm">Rights-filtered media</span>
           </div>
         </div>
       </section>
@@ -64,7 +64,7 @@ export default function CreatorCollection() {
             <LoaderCircle className="h-5 w-5 animate-spin text-rose-200" /> Loading approved creator media…
           </div>
         ) : failed ? (
-          <div className="rounded-3xl border border-rose-200/15 bg-white/[0.035] p-8 text-center">
+          <div className="rounded-3xl border border-rose-100 bg-white p-8 text-center shadow-sm">
             <p className="text-[#51404b]">Creator media could not be loaded right now.</p>
             <button type="button" onClick={() => void loadCreators()} className="mt-4 inline-flex items-center gap-2 rounded-full border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">
               <RefreshCw className="h-4 w-4" /> Try again
