@@ -46,8 +46,8 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
             <Sparkles className={isLuxe ? "h-5 w-5 text-rose-500" : "h-6 w-6 text-gold"} />
             <div className={isLuxe ? "absolute inset-0 blur-md bg-rose-300 opacity-40 group-hover:opacity-70 transition" : "absolute inset-0 blur-md bg-gold opacity-50 group-hover:opacity-80 transition"} />
           </div>
-          <span className="font-display text-2xl tracking-wider">
-            ELITE <span className="text-gradient-gold">NG</span>
+          <span className={isLuxe ? "font-display text-xl tracking-[.16em] text-[#30232d]" : "font-display text-2xl tracking-wider"}>
+            ELITE <span className={isLuxe ? "bg-gradient-to-r from-rose-500 to-amber-500 bg-clip-text text-transparent" : "text-gradient-gold"}>NG</span>
           </span>
         </Link>
         {variant === "luxe" ? (
