@@ -106,6 +106,7 @@ function ReelSlide({
         {shouldLoad ? (
           <video
             ref={videoRef}
+            data-clip-id={clip.id}
             src={clip.src}
             poster={clip.poster}
             aria-label={`Reel ${index + 1} from ${creator.displayName}`}
@@ -222,7 +223,21 @@ export default function CreatorProfile() {
       if (activated) return;
       const visible = [...visibilityRatios.current.values()].some((ratio) => ratio >= 0.35);
       if (!visible) return;
+      const bestEntry = [...visibilityRatios.current.entries()]
+        .filter(([, ratio]) => ratio >= 0.35)
+        .sort((a, b) => b[1] - a[1])[0];
+      const visibleVideo = bestEntry
+        ? document.querySelector<HTMLVideoElement>(`video[data-clip-id="${bestEntry[0]}"]`)
+        : null;
+      if (!visibleVideo) return;
       activated = true;
+      visibleVideo.muted = false;
+      visibleVideo.volume = 0.33;
+      void visibleVideo.play().catch(() => {
+        visibleVideo.muted = true;
+        visibleVideo.volume = 0;
+        setSoundEnabled(false);
+      });
       setSoundEnabled(true);
       window.removeEventListener("touchstart", activateAudio);
       window.removeEventListener("wheel", activateAudio);
