@@ -22,6 +22,25 @@ type Publication = { id: string; channel_id: string; platform: string; buffer_po
 type ClientMapping = { id: string; owner_user_id: string; connection_id: string; organization_id: string; channel_id: string; client_key: string; host_id: string | null; expected_handle: string; owner_evidence: Record<string, any>; created_at: string };
 type MediaIntake = { id: string; owner_user_id: string; model_id: string; source_url: string; source_host: string; rights_holder: string | null; rights_evidence_url: string | null; status: string; asset_registry_id: string | null; review_note: string | null; created_at: string };
 type Registry = { connections: Connection[]; organizations: Organization[]; channels: Channel[]; assignments: Assignment[]; authorizations: Authorization[]; publications: Publication[]; assets: Asset[]; media_intake: MediaIntake[]; pending_client_mappings: ClientMapping[] };
+type BigoSyncSummary = {
+  lastSyncedAt: string;
+  sourceModifiedAt: { provenanceManifest: string; clearanceConfig: string };
+  roster: {
+    manifestProvenanceEntries: number; clearanceArrayLength: number; clearanceReportedHeaderTotal: number;
+    clearanceHeaderDrift: number; unionUnique: number; clearanceVerifiedCount: number; manifestVerifiedRegistryCount: number;
+  };
+  observedCounts: {
+    hostFolders: number; rootRawCaptureFiles: number; rootProcessedFiles: number;
+    rootProcessedSubfolders: number; rootProcessedDescendantFiles: number;
+  };
+  sourceRows: number; uniqueHosts: number;
+  counts: {
+    hostsWithRetainedMedia: number; hostsWithFolder: number; hostsWithoutFolder: number;
+    hostFolderMp4Files: number; rootRawCaptureFiles: number; rootProcessedDescendantFiles: number;
+    retainedMp4Files: number; uniqueCaptureEvents: number; covers: number; metadataJson: number; archiveStatusSidecars: number;
+  };
+  assetQa: { approved: number; pending: number; hold: number; other: number; total: number };
+};
 
 const empty: Registry = { connections: [], organizations: [], channels: [], assignments: [], authorizations: [], publications: [], assets: [], media_intake: [], pending_client_mappings: [] };
 const dateLabel = (value?: string | null) => value ? new Date(value).toLocaleString() : "Not yet verified";
@@ -30,6 +49,7 @@ const statusTone = (value: string) => value === "connected" || value === "verifi
 export default function EliteMediaCeoDashboard() {
   const { user } = useAuth();
   const [registry, setRegistry] = useState<Registry>(empty);
+  const [bigoSync, setBigoSync] = useState<BigoSyncSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [connectionLabel, setConnectionLabel] = useState("Buffer workspace");
@@ -73,6 +93,7 @@ export default function EliteMediaCeoDashboard() {
         authorizations: data.authorizations || [], publications: data.publications || [],
         assets: data.assets || [], media_intake: data.media_intake || [], pending_client_mappings: data.pending_client_mappings || [],
       });
+      setBigoSync(data.bigo_sync ?? null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not load publishing control center.");
     } finally {
@@ -243,6 +264,71 @@ export default function EliteMediaCeoDashboard() {
             </Card>
           ))}
         </section>
+
+        {bigoSync && (
+          <section>
+            <Card className="border-gold/25 bg-gradient-to-br from-gold/[0.07] to-white/[0.025] text-white">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <CardTitle className="font-display text-2xl">BIGO Dropbox sync & rights provenance</CardTitle>
+                    <CardDescription className="mt-1 text-white/50">Read-only reconciliation snapshot from the canonical Dropbox manifest, clearance roster and retained archive.</CardDescription>
+                  </div>
+                  <Badge variant="outline" className="border-white/20 text-white/70">Synced {dateLabel(bigoSync.lastSyncedAt)}</Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">Roster reconciliation</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums">{bigoSync.roster.unionUnique} host IDs</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.roster.manifestProvenanceEntries} manifest · {bigoSync.roster.clearanceArrayLength} clearance</p>
+                    <p className="mt-1 text-xs text-white/45">Header drift: {bigoSync.roster.clearanceHeaderDrift} (reported {bigoSync.roster.clearanceReportedHeaderTotal})</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">Dropbox retained media</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums">{bigoSync.counts.retainedMp4Files} MP4 files</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.counts.uniqueCaptureEvents} filename capture events · {bigoSync.counts.hostsWithRetainedMedia} hosts with media</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.observedCounts.hostFolders} host folders · {bigoSync.counts.hostsWithoutFolder} roster IDs without a host folder</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">Archive sidecars</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums">{bigoSync.counts.archiveStatusSidecars}</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.counts.covers} covers · {bigoSync.counts.metadataJson} metadata JSON files</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.counts.rootRawCaptureFiles} root raw · {bigoSync.counts.rootProcessedDescendantFiles} root processed MP4s</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">BIGO MP4 QA registry</p>
+                    <p className="mt-2 text-2xl font-semibold tabular-nums">{bigoSync.assetQa.total} assets</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.assetQa.approved} QA approved · {bigoSync.assetQa.pending} pending</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.assetQa.hold} held · {bigoSync.assetQa.other} other</p>
+                  </div>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="rounded-xl border border-white/10 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">Verified roster tiers (not rights approvals)</p>
+                    <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                      <p>Dual verified <strong className="ml-1 tabular-nums">{bigoSync.roster.dualVerified}</strong></p>
+                      <p>Clearance only <strong className="ml-1 tabular-nums">{bigoSync.roster.clearanceOnly}</strong></p>
+                      <p>Manifest only <strong className="ml-1 tabular-nums">{bigoSync.roster.manifestOnly}</strong></p>
+                      <p>Pending both <strong className="ml-1 tabular-nums">{bigoSync.roster.pending}</strong></p>
+                    </div>
+                    <p className="mt-3 text-xs leading-5 text-white/45">Manifest modified {dateLabel(bigoSync.sourceModifiedAt.provenanceManifest)} · Clearance config modified {dateLabel(bigoSync.sourceModifiedAt.clearanceConfig)}.</p>
+                  </div>
+                  <div className="rounded-xl border border-white/10 p-4">
+                    <p className="text-xs uppercase tracking-wider text-white/45">Rights governance</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Badge variant="outline" className="border-white/20 text-white/70">Global clearance: OFF</Badge>
+                      <Badge variant="outline" className="border-white/20 text-white/70">Per-host authorization required</Badge>
+                      <Badge variant="outline" className="border-white/20 text-white/70">Per-asset evidence required</Badge>
+                    </div>
+                    <p className="mt-3 text-xs leading-5 text-white/45">Roster membership and manifest claims do not grant republication rights. QA-approved does not by itself mean rights, commercial, origin or channel checks have passed. Missing Dropbox media is not proof that a host was never captured; deleted-media totals remain unknown.</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+        )}
 
         <section className="grid gap-5 xl:grid-cols-[.9fr_1.1fr]">
           <Card className="border-gold/20 bg-gradient-to-br from-white/[0.07] to-white/[0.02] text-white">
