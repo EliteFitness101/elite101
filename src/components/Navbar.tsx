@@ -5,7 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Menu, Sparkles, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
-type NavbarProps = { variant?: "default" | "elite-media"; brandTo?: string };
+type NavbarProps = { variant?: "default" | "elite-media" | "luxe"; brandTo?: string };
 
 export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
   const { user, roles, signOut } = useAuth();
@@ -36,20 +36,27 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
   };
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
+  const isLuxe = variant === "luxe";
 
   return (
-    <header className="sticky top-0 z-40 glass-strong border-b border-gold/20">
-      <div className="container flex items-center justify-between h-16">
+    <header className={isLuxe ? "sticky top-0 z-40 border-b border-rose-200/70 bg-white/90 text-[#281f27] shadow-[0_8px_30px_rgba(91,47,67,.06)] backdrop-blur-2xl" : "sticky top-0 z-40 glass-strong border-b border-gold/20"}>
+      <div className={isLuxe ? "mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6" : "container flex items-center justify-between h-16"}>
         <Link to={brandTo ?? "/"} onClick={closeMobileMenu} className="flex items-center gap-2 group">
           <div className="relative">
-            <Sparkles className="h-6 w-6 text-gold" />
-            <div className="absolute inset-0 blur-md bg-gold opacity-50 group-hover:opacity-80 transition" />
+            <Sparkles className={isLuxe ? "h-5 w-5 text-rose-500" : "h-6 w-6 text-gold"} />
+            <div className={isLuxe ? "absolute inset-0 blur-md bg-rose-300 opacity-40 group-hover:opacity-70 transition" : "absolute inset-0 blur-md bg-gold opacity-50 group-hover:opacity-80 transition"} />
           </div>
-          <span className="font-display text-2xl tracking-wider">
-            ELITE <span className="text-gradient-gold">NG</span>
+          <span className={isLuxe ? "font-display text-xl tracking-[.16em] text-[#30232d]" : "font-display text-2xl tracking-wider"}>
+            ELITE <span className={isLuxe ? "bg-gradient-to-r from-rose-500 to-amber-500 bg-clip-text text-transparent" : "text-gradient-gold"}>NG</span>
           </span>
         </Link>
-        {variant === "elite-media" ? (
+        {variant === "luxe" ? (
+          <nav aria-label="Elite discovery navigation" className="hidden md:flex items-center gap-1 rounded-full border border-rose-100 bg-rose-50/70 p-1">
+            <Link to="/marketplace" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Marketplace</Link>
+            <Link to="/creators" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Creator Reels</Link>
+            <Link to="/explore" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Explore</Link>
+          </nav>
+        ) : variant === "elite-media" ? (
           <nav aria-label="Elite Media navigation" className="hidden md:flex items-center gap-5">
             <Link to="/monetization#offers" className="text-sm text-white/70 hover:text-amber-200 transition">Offers</Link>
             <Link to="/monetization#how-it-works" className="text-sm text-white/70 hover:text-amber-200 transition">Workflow</Link>
@@ -69,7 +76,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
             type="button"
             variant="outline"
             size="icon"
-            className="md:hidden border-gold/30 text-gold"
+            className={isLuxe ? "md:hidden rounded-full border-rose-200 text-rose-700 hover:bg-rose-50" : "md:hidden border-gold/30 text-gold"}
             aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileMenuOpen}
             aria-controls="elite-mobile-navigation"
@@ -79,21 +86,21 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
           </Button>
           {user ? (
             <div className="hidden sm:flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => void openDashboard()}>
+              <Button variant="ghost" size="sm" className={isLuxe ? "text-[#624d5b] hover:bg-rose-50 hover:text-rose-700" : undefined} onClick={() => void openDashboard()}>
                 Dashboard
               </Button>
-              <Button variant="outline" size="sm" onClick={() => signOut().then(() => navigate("/"))}>
+              <Button variant="outline" size="sm" className={isLuxe ? "rounded-full border-rose-200 text-[#624d5b] hover:bg-rose-50" : undefined} onClick={() => signOut().then(() => navigate("/"))}>
                 Sign out
               </Button>
             </div>
           ) : (
             <div className="hidden sm:flex items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => navigate("/auth")}>
+              <Button variant="ghost" size="sm" className={isLuxe ? "text-[#624d5b] hover:bg-rose-50 hover:text-rose-700" : undefined} onClick={() => navigate("/auth")}>
                 Sign in
               </Button>
               <Button
                 size="sm"
-                className="bg-gold text-primary-foreground hover:opacity-90 glow-gold"
+                className={isLuxe ? "rounded-full bg-gradient-to-r from-rose-300 via-rose-200 to-amber-200 text-[#382430] shadow-[0_6px_20px_rgba(190,105,140,.2)] hover:brightness-[1.02]" : "bg-gold text-primary-foreground hover:opacity-90 glow-gold"}
                 onClick={() => navigate(variant === "elite-media" ? "/questionnaire" : "/auth?role=model")}
               >
                 Get started
@@ -104,9 +111,15 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
       </div>
 
       {mobileMenuOpen && (
-        <nav id="elite-mobile-navigation" aria-label="Mobile navigation" className="md:hidden border-t border-gold/20 bg-[#0b0b0f]/95 px-4 py-4 shadow-2xl backdrop-blur-xl">
+        <nav id="elite-mobile-navigation" aria-label="Mobile navigation" className={isLuxe ? "md:hidden border-t border-rose-100 bg-white/95 px-4 py-3 text-[#30232d] shadow-xl backdrop-blur-xl" : "md:hidden border-t border-gold/20 bg-[#0b0b0f]/95 px-4 py-4 shadow-2xl backdrop-blur-xl"}>
           <div className="container flex flex-col gap-1">
-            {variant === "elite-media" ? (
+            {variant === "luxe" ? (
+              <>
+                <Link onClick={closeMobileMenu} to="/marketplace" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Marketplace</Link>
+                <Link onClick={closeMobileMenu} to="/creators" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Creator Reels</Link>
+                <Link onClick={closeMobileMenu} to="/explore" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Explore</Link>
+              </>
+            ) : variant === "elite-media" ? (
               <>
                 <Link onClick={closeMobileMenu} to="/monetization#offers" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Offers</Link>
                 <Link onClick={closeMobileMenu} to="/monetization#how-it-works" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Workflow</Link>
@@ -133,7 +146,7 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
         </nav>
       )}
 
-      {variant !== "elite-media" && (
+      {variant === "default" && (
       <div className="border-t border-gold/10">
         <nav aria-label="Quick paths" className="container flex gap-2 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <a href="https://slink.bigovideo.tv/dpQ6ls?new_source=5" target="_blank" rel="noreferrer" className="shrink-0 rounded-full border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold hover:bg-gold/20">Join BIGO Agency ↗</a>
