@@ -153,15 +153,15 @@ function ReelSlide({
             <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? "Play Reel" : "Pause Reel"} className="grid h-11 w-11 place-items-center rounded-full border border-rose-100/70 bg-gradient-to-br from-rose-200/90 to-amber-100/90 text-[#432b38] shadow-[0_8px_22px_rgba(0,0,0,.18)] backdrop-blur-xl">
               {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
             </button>
-            <button type="button" onClick={() => onToggleSound(clip.id)} aria-label={soundEnabled ? "Mute Reel audio" : "Enable Reel audio"} className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+            <button type="button" onClick={() => onToggleSound(clip.id)} aria-label={soundEnabled ? "Mute Reel audio" : "Enable Reel audio"} className="grid h-11 w-11 place-items-center rounded-full border border-rose-100/70 bg-gradient-to-br from-rose-200/90 to-amber-100/90 text-[#432b38] shadow-[0_8px_22px_rgba(0,0,0,.18)] backdrop-blur-xl">
               {soundEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
             </button>
             {clip.captionsUrl && (
-              <button type="button" onClick={() => setCaptionsEnabled((value) => !value)} aria-label={captionsEnabled ? "Turn captions off" : "Turn captions on"} aria-pressed={captionsEnabled} className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+              <button type="button" onClick={() => setCaptionsEnabled((value) => !value)} aria-label={captionsEnabled ? "Turn captions off" : "Turn captions on"} aria-pressed={captionsEnabled} className="grid h-11 w-11 place-items-center rounded-full border border-rose-100/70 bg-gradient-to-br from-rose-200/90 to-amber-100/90 text-[#432b38] shadow-[0_8px_22px_rgba(0,0,0,.18)] backdrop-blur-xl">
                 <Captions className="h-5 w-5" />
               </button>
             )}
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label="View Reel fullscreen" className="grid h-11 w-11 place-items-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-xl">
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label="View Reel fullscreen" className="grid h-11 w-11 place-items-center rounded-full border border-rose-100/70 bg-gradient-to-br from-rose-200/90 to-amber-100/90 text-[#432b38] shadow-[0_8px_22px_rgba(0,0,0,.18)] backdrop-blur-xl">
               <Expand className="h-5 w-5" />
             </button>
           </div>
@@ -297,17 +297,17 @@ export default function CreatorProfile() {
   }, [creator, lastActiveClipId]);
 
   if (loading) {
-    return <main className="min-h-screen bg-[#fffdfd] text-[#2b2028]"><Navbar variant="luxe" /><div className="flex min-h-[70vh] items-center justify-center gap-3 text-sm text-white/55"><LoaderCircle className="h-5 w-5 animate-spin text-rose-200" /> Loading creator Reels…</div></main>;
+    return <main className="min-h-screen bg-[#fffdfd] text-[#2b2028]"><Navbar variant="luxe" /><div className="flex min-h-[70vh] items-center justify-center gap-3 text-sm text-[#8a7783]"><LoaderCircle className="h-5 w-5 animate-spin text-rose-200" /> Loading creator Reels…</div></main>;
   }
 
   if (failed || !creator) {
     return (
-      <main className="min-h-screen bg-[#09080c] text-white"><Navbar />
+      <main className="min-h-screen bg-[#fffdfd] text-[#2b2028]"><Navbar variant="luxe" />
         <div className="mx-auto max-w-xl px-5 py-24 text-center">
-          <Clapperboard className="mx-auto h-9 w-9 text-rose-200" />
-          <h1 className="mt-5 text-2xl font-semibold">Creator profile unavailable</h1>
-          <p className="mt-2 text-sm leading-6 text-white/55">This public creator ID may be invalid or may no longer have rights-approved Reels.</p>
-          <Link to="/creators" className="mt-6 inline-flex items-center gap-2 rounded-full border border-rose-100/30 px-5 py-3 text-sm text-rose-100"><ArrowLeft className="h-4 w-4" /> Creator Collection</Link>
+          <Clapperboard className="mx-auto h-9 w-9 text-rose-500" />
+          <h1 className="mt-5 text-2xl font-semibold text-[#30232d]">Creator profile unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-[#806d79]">This public creator ID may be invalid or may no longer have rights-approved Reels.</p>
+          <Link to="/creators" className="mt-6 inline-flex items-center gap-2 rounded-full border border-rose-200 bg-white px-5 py-3 text-sm font-semibold text-rose-700 shadow-sm"><ArrowLeft className="h-4 w-4" /> Creator Collection</Link>
         </div>
       </main>
     );
