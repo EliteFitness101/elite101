@@ -28,6 +28,7 @@ type BigoSyncSummary = {
   roster: {
     manifestProvenanceEntries: number; clearanceArrayLength: number; clearanceReportedHeaderTotal: number;
     clearanceHeaderDrift: number; unionUnique: number; clearanceVerifiedCount: number; manifestVerifiedRegistryCount: number;
+    dualVerified: number; clearanceOnly: number; manifestOnly: number; pending: number;
   };
   observedCounts: {
     hostFolders: number; rootRawCaptureFiles: number; rootProcessedFiles: number;
