@@ -58,6 +58,7 @@ export default async function handler(req: any, res: any) {
       const canonicalHostSnapshots = hostSnapshots.filter((snapshot) => snapshot.canonicalRosterMember !== false && snapshot.roster?.hostRosterTier !== "registry_only_unlisted");
       const registryOnlySnapshots = hostSnapshots.filter((snapshot) => snapshot.canonicalRosterMember === false || snapshot.roster?.hostRosterTier === "registry_only_unlisted");
       const firstSnapshot = hostSnapshots[0] || null;
+      const lastSyncedAt = hostSnapshots.reduce((latest, snapshot) => snapshot.lastSyncedAt > latest ? snapshot.lastSyncedAt : latest, "");
       const sumHostCount = (field: string) => canonicalHostSnapshots.reduce((sum, snapshot) => sum + Number(snapshot.observedCounts?.[field] || 0), 0);
       const qaCounts = { approved: 0, pending: 0, hold: 0, other: 0, total: (bigoAssetStatusRows || []).length };
       for (const row of bigoAssetStatusRows || []) {
@@ -67,7 +68,7 @@ export default async function handler(req: any, res: any) {
         else qaCounts.other++;
       }
       const bigoSync = firstSnapshot ? {
-        lastSyncedAt: firstSnapshot.lastSyncedAt,
+        lastSyncedAt,
         sourceModifiedAt: firstSnapshot.sourceModifiedAt,
         roster: firstSnapshot.roster,
         observedCounts: firstSnapshot.observedCounts,
