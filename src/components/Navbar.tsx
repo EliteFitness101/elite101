@@ -50,7 +50,13 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
             ELITE <span className="text-gradient-gold">NG</span>
           </span>
         </Link>
-        {variant === "elite-media" ? (
+        {variant === "luxe" ? (
+          <nav aria-label="Elite discovery navigation" className="hidden md:flex items-center gap-1 rounded-full border border-rose-100 bg-rose-50/70 p-1">
+            <Link to="/marketplace" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Marketplace</Link>
+            <Link to="/creators" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Creator Reels</Link>
+            <Link to="/explore" className="rounded-full px-4 py-2 text-sm font-medium text-[#6b4c5d] transition hover:bg-white hover:text-rose-700">Explore</Link>
+          </nav>
+        ) : variant === "elite-media" ? (
           <nav aria-label="Elite Media navigation" className="hidden md:flex items-center gap-5">
             <Link to="/monetization#offers" className="text-sm text-white/70 hover:text-amber-200 transition">Offers</Link>
             <Link to="/monetization#how-it-works" className="text-sm text-white/70 hover:text-amber-200 transition">Workflow</Link>
@@ -107,7 +113,13 @@ export const Navbar = ({ variant = "default", brandTo }: NavbarProps) => {
       {mobileMenuOpen && (
         <nav id="elite-mobile-navigation" aria-label="Mobile navigation" className={isLuxe ? "md:hidden border-t border-rose-100 bg-white/95 px-4 py-3 text-[#30232d] shadow-xl backdrop-blur-xl" : "md:hidden border-t border-gold/20 bg-[#0b0b0f]/95 px-4 py-4 shadow-2xl backdrop-blur-xl"}>
           <div className="container flex flex-col gap-1">
-            {variant === "elite-media" ? (
+            {variant === "luxe" ? (
+              <>
+                <Link onClick={closeMobileMenu} to="/marketplace" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Marketplace</Link>
+                <Link onClick={closeMobileMenu} to="/creators" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Creator Reels</Link>
+                <Link onClick={closeMobileMenu} to="/explore" className="rounded-full px-4 py-3 text-sm font-medium text-[#624d5b] hover:bg-rose-50">Explore</Link>
+              </>
+            ) : variant === "elite-media" ? (
               <>
                 <Link onClick={closeMobileMenu} to="/monetization#offers" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Offers</Link>
                 <Link onClick={closeMobileMenu} to="/monetization#how-it-works" className="rounded-xl px-3 py-3 text-sm text-white/80 hover:bg-white/5">Workflow</Link>
