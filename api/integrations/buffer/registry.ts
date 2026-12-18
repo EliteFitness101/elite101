@@ -35,7 +35,7 @@ export default async function handler(req: any, res: any) {
     const admin = await requireAdmin(req);
     if (req.method === "GET") {
       const owner = encodeURIComponent(admin.id);
-      const [connections, channels, assignments, authorizations, publications, assets, mediaIntake, pendingClientMappings] = await Promise.all([
+      const [connections, channels, assignments, authorizations, publications, assets, mediaIntake, pendingClientMappings, bigoSourceRows, bigoAssetStatusRows] = await Promise.all([
         db(`buffer_oauth_connections?owner_user_id=eq.${owner}&select=id,label,account_id,account_email,account_name,status,last_verified_at,last_error,connected_at,created_at&order=created_at.desc`),
         db(`buffer_channels?owner_user_id=eq.${owner}&select=id,organization_id,channel_id,platform,name,handle,channel_type,active,provider_disconnected,provider_locked,is_verified,publishing_enabled,last_synced_at,connection_id&order=name.asc`),
         db(`buffer_channel_assignments?owner_user_id=eq.${owner}&select=id,connection_id,organization_id,channel_id,client_key,host_id,expected_handle,assignment_status,owner_evidence,verified_at&order=created_at.desc`),
@@ -44,10 +44,49 @@ export default async function handler(req: any, res: any) {
         db("content_asset_registry?qa_status=eq.approved&rights_status=eq.verified&commercial_status=eq.authorized&origin_review_status=eq.approved&select=id,brand,campaign,asset_type,mime_type,source_url,canonical_url,qa_status,rights_status,commercial_status,origin_review_status,tiktok_eligible,youtube_eligible,google_business_eligible,created_at&order=created_at.desc&limit=100"),
         db("buffer_client_media_intake?select=id,owner_user_id,model_id,source_url,source_host,rights_holder,rights_evidence_url,status,asset_registry_id,review_note,created_at&order=created_at.desc&limit=100"),
         db("buffer_channel_assignments?assignment_status=eq.pending&select=id,owner_user_id,connection_id,organization_id,channel_id,client_key,host_id,expected_handle,owner_evidence,created_at&order=created_at.asc&limit=100"),
+        db("bigo_sources?bigo_id=not.is.null&select=bigo_id,metadata&limit=500"),
+        db("content_asset_registry?source_provider=eq.bigo_live&asset_type=eq.video&mime_type=eq.video%2Fmp4&select=qa_status&limit=1000"),
       ]);
       const orgIds = [...new Set((connections || []).map((c: any) => c.id))];
       const organizations = orgIds.length ? await db(`buffer_organizations?connection_id=in.(${orgIds.join(",")})&select=id,connection_id,organization_id,name,active,last_synced_at&order=name.asc`) : [];
-      return res.status(200).json({ ok: true, connections, organizations, channels, assignments, authorizations, publications, assets, media_intake: mediaIntake, pending_client_mappings: pendingClientMappings });
+      const syncedHosts = new Map<string, any>();
+      for (const row of bigoSourceRows || []) {
+        const snapshot = row.metadata?.dropbox_sync;
+        if (row.bigo_id && snapshot?.lastSyncedAt) syncedHosts.set(row.bigo_id, snapshot);
+      }
+      const hostSnapshots = [...syncedHosts.values()];
+      const firstSnapshot = hostSnapshots[0] || null;
+      const sumHostCount = (field: string) => hostSnapshots.reduce((sum, snapshot) => sum + Number(snapshot.observedCounts?.[field] || 0), 0);
+      const qaCounts = { approved: 0, pending: 0, hold: 0, other: 0, total: (bigoAssetStatusRows || []).length };
+      for (const row of bigoAssetStatusRows || []) {
+        if (row.qa_status === "approved") qaCounts.approved++;
+        else if (row.qa_status === "pending") qaCounts.pending++;
+        else if (row.qa_status === "hold") qaCounts.hold++;
+        else qaCounts.other++;
+      }
+      const bigoSync = firstSnapshot ? {
+        lastSyncedAt: firstSnapshot.lastSyncedAt,
+        sourceModifiedAt: firstSnapshot.sourceModifiedAt,
+        roster: firstSnapshot.roster,
+        observedCounts: firstSnapshot.observedCounts,
+        sourceRows: (bigoSourceRows || []).filter((row: any) => row.metadata?.dropbox_sync?.lastSyncedAt).length,
+        uniqueHosts: hostSnapshots.length,
+        counts: {
+          hostsWithRetainedMedia: hostSnapshots.filter((snapshot) => Number(snapshot.observedCounts?.retainedMp4FilesForHost || 0) > 0).length,
+          hostsWithFolder: hostSnapshots.filter((snapshot) => snapshot.hostFolderPresent === true).length,
+          hostsWithoutFolder: hostSnapshots.filter((snapshot) => snapshot.hostFolderPresent !== true).length,
+          hostFolderMp4Files: sumHostCount("hostFolderMp4Files"),
+          rootRawCaptureFiles: sumHostCount("rootRawMp4Files"),
+          rootProcessedDescendantFiles: sumHostCount("rootProcessedMp4Files"),
+          retainedMp4Files: sumHostCount("retainedMp4FilesForHost"),
+          uniqueCaptureEvents: sumHostCount("uniqueFilenameCaptureTimestamps"),
+          covers: sumHostCount("coverFiles"),
+          metadataJson: sumHostCount("metadataJsonFiles"),
+          archiveStatusSidecars: sumHostCount("archiveStatusSidecars"),
+        },
+        assetQa: qaCounts,
+      } : null;
+      return res.status(200).json({ ok: true, connections, organizations, channels, assignments, authorizations, publications, assets, media_intake: mediaIntake, pending_client_mappings: pendingClientMappings, bigo_sync: bigoSync });
     }
     if (req.method !== "POST") {
       res.setHeader("Allow", "GET, POST");
