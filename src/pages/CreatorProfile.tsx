@@ -77,7 +77,7 @@ function ReelSlide({
       return;
     }
     video.muted = !soundEnabled;
-    video.volume = soundEnabled ? 0.22 : 0;
+    video.volume = soundEnabled ? 0.33 : 0;
     video.play().then(() => setPlaybackBlocked(false)).catch(() => {
       // Mobile Safari may reject audible playback. Retry muted; never promise sound autoplay.
       video.muted = true;
@@ -213,6 +213,33 @@ export default function CreatorProfile() {
   }, [id]);
 
   const disableSound = useCallback(() => setSoundEnabled(false), []);
+
+  // A real user scroll/touch gesture is the first opportunity to request audible playback.
+  // Browsers may still reject it; the player then falls back to muted autoplay with a clear control.
+  useEffect(() => {
+    let activated = false;
+    const activateAudio = () => {
+      if (activated) return;
+      const visible = [...visibilityRatios.current.values()].some((ratio) => ratio >= 0.35);
+      if (!visible) return;
+      activated = true;
+      setSoundEnabled(true);
+      window.removeEventListener("touchstart", activateAudio);
+      window.removeEventListener("wheel", activateAudio);
+      window.removeEventListener("pointerdown", activateAudio);
+      window.removeEventListener("keydown", activateAudio);
+    };
+    window.addEventListener("touchstart", activateAudio, { passive: true });
+    window.addEventListener("wheel", activateAudio, { passive: true });
+    window.addEventListener("pointerdown", activateAudio, { passive: true });
+    window.addEventListener("keydown", activateAudio);
+    return () => {
+      window.removeEventListener("touchstart", activateAudio);
+      window.removeEventListener("wheel", activateAudio);
+      window.removeEventListener("pointerdown", activateAudio);
+      window.removeEventListener("keydown", activateAudio);
+    };
+  }, []);
 
   const updateVisibility = useCallback((clipId: string, ratio: number) => {
     visibilityRatios.current.set(clipId, ratio);
