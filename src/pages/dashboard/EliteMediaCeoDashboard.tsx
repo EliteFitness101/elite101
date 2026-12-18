@@ -34,7 +34,8 @@ type BigoSyncSummary = {
     hostFolders: number; rootRawCaptureFiles: number; rootProcessedFiles: number;
     rootProcessedSubfolders: number; rootProcessedDescendantFiles: number;
   };
-  sourceRows: number; uniqueHosts: number;
+  sourceRows: number; uniqueHosts: number; canonicalRosterHosts: number; registryOnlyUnlistedHosts: number;
+  sourceRegistry: { distinctHostIds: number; bigoVerifiedHostFlags: number; registryOnlyUnlistedHostIds: number };
   counts: {
     hostsWithRetainedMedia: number; hostsWithFolder: number; hostsWithoutFolder: number;
     hostFolderMp4Files: number; rootRawCaptureFiles: number; rootProcessedDescendantFiles: number;
@@ -285,6 +286,8 @@ export default function EliteMediaCeoDashboard() {
                     <p className="mt-2 text-2xl font-semibold tabular-nums">{bigoSync.roster.unionUnique} host IDs</p>
                     <p className="mt-1 text-xs text-white/45">{bigoSync.roster.manifestProvenanceEntries} manifest · {bigoSync.roster.clearanceArrayLength} clearance</p>
                     <p className="mt-1 text-xs text-white/45">Header drift: {bigoSync.roster.clearanceHeaderDrift} (reported {bigoSync.roster.clearanceReportedHeaderTotal})</p>
+                    <p className="mt-1 text-xs text-white/45">Source registry: {bigoSync.sourceRegistry.distinctHostIds} IDs · {bigoSync.sourceRegistry.bigoVerifiedHostFlags} have the BIGO verified flag</p>
+                    <p className="mt-1 text-xs text-white/45">{bigoSync.registryOnlyUnlistedHosts} active source ID absent from both canonical rosters</p>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-black/20 p-4">
                     <p className="text-xs uppercase tracking-wider text-white/45">Dropbox retained media</p>
