@@ -60,6 +60,8 @@ const ModelOnboarding = () => {
   const [telegramOptIn, setTelegramOptIn] = useState(false);
   const [draftHydrated, setDraftHydrated] = useState(false);
   const [draftStatus, setDraftStatus] = useState<"loading" | "saved" | "saving" | "error">("loading");
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   // Autosave is enabled only for the account whose draft finished restoring.
   const draftOwnerRef = useRef<string | null>(null);
 
@@ -70,6 +72,7 @@ const ModelOnboarding = () => {
     draftOwnerRef.current = null;
     setDraftHydrated(false);
     setDraftStatus("loading");
+    setRestoreFailed(false);
     setStep(1);
     setForm({
       full_name: "",
@@ -108,6 +111,7 @@ const ModelOnboarding = () => {
         if (error) {
           console.error("Unable to restore onboarding draft:", error);
           setDraftStatus("error");
+          setRestoreFailed(true);
           // Keep hydration closed after restore failure; autosave must not overwrite an unread draft.
           return;
         }
@@ -145,15 +149,17 @@ const ModelOnboarding = () => {
         }
         draftOwnerRef.current = ownerId;
         setDraftStatus("saved");
+        setRestoreFailed(false);
         setDraftHydrated(true);
       }).catch((restoreFailure: any) => {
         if (!active) return;
         console.error("Onboarding draft restore failed:", restoreFailure);
         setDraftStatus("error");
+        setRestoreFailed(true);
         // Keep hydration closed after restore failure; autosave must not overwrite an unread draft.
       });
     return () => { active = false; };
-  }, [user?.id]);
+  }, [user?.id, restoreAttempt]);
 
   useEffect(() => {
     if (!user || draftOwnerRef.current !== user.id || !draftHydrated || submitting) return;
@@ -337,7 +343,8 @@ const ModelOnboarding = () => {
         <div className="text-center mb-8">
           <div className="text-xs uppercase tracking-[0.3em] text-gold mb-2">Model Application</div>
           <h1 className="font-display text-4xl">Tell us about you</h1>
-          <p className="text-xs text-muted-foreground mt-2" aria-live="polite">{draftStatus === "saving" ? "Saving your progress…" : draftStatus === "saved" ? "Your progress is saved securely" : draftStatus === "error" ? "Autosave unavailable — keep this page open and retry" : "Restoring your saved progress…"}</p>
+          <p className="text-xs text-muted-foreground mt-2" aria-live="polite">{restoreFailed ? "Your saved draft could not be restored. Your existing draft is protected; retry restoration before continuing." : draftStatus === "saving" ? "Saving your progress…" : draftStatus === "saved" ? "Your progress is saved securely" : draftStatus === "error" ? "Autosave unavailable — your latest edits may not be saved." : "Restoring your saved progress…"}</p>
+          {restoreFailed && <Button type="button" variant="outline" className="mt-3" onClick={() => setRestoreAttempt((attempt) => attempt + 1)}>Retry draft restoration</Button>}
           <div className="flex justify-center gap-2 mt-6">
             {[1, 2, 3, 4].map((s) => (
               <div
